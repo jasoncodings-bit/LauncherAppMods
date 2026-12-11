@@ -773,4 +773,8 @@ function pollGamepad() {
 }
 pollGamepad();
 
-load().then(() => loadMods());
+// Start once every script is in: the cached library can arrive before later <script> tags
+// (mods-manager.js, settings.js, couch.js…) have run, and render() uses them.
+const startApp = () => load().then(() => loadMods());
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startApp, { once: true });
+else startApp();
