@@ -4,6 +4,7 @@
 //   UI.menuItem(item)              -> one styled menu row (also used for the hero "more" menu)
 //   UI.emptyState(el, opts)        -> icon + title + text + optional action
 //   confirmDialog({ title, message, confirmLabel, cancelLabel, danger }) -> Promise<boolean>
+//   UI.ownKeys(fn) / UI.padScope(name, actions) -> give one surface the keyboard / controller
 //   Tooltips: any element with data-tip="…" gets a styled tooltip (data-tip-pos="bottom" to flip).
 (() => {
   const mk = (tag, cls, text) => {
@@ -20,10 +21,26 @@
   window.addEventListener('keydown', (e) => {
     const owner = keyOwners[keyOwners.length - 1];
     if (!owner) return;
-    e.stopPropagation();
+    e.stopImmediatePropagation();
     owner(e);
   }, true);
   const ownKeys = (fn) => { keyOwners.push(fn); return () => { const i = keyOwners.indexOf(fn); if (i >= 0) keyOwners.splice(i, 1); }; };
+
+  // Controller input: push a gamepad context so only this surface gets actions until released.
+  //   padScope('menu', { up: fn, down: fn, confirm: fn, back: fn }) -> release()
+  let scopeSeq = 0;
+  function padScope(name, map) {
+    const gp = window.gamepad;
+    const ctx = `${name}#${++scopeSeq}`;
+    if (!gp) return Object.assign(() => {}, { context: ctx, owns: () => true });
+    gp.pushContext(ctx);
+    const offs = Object.entries(map).map(([action, fn]) => gp.on(action, fn, ctx));
+    let done = false;
+    const release = () => { if (done) return; done = true; offs.forEach((off) => off()); gp.popContext(ctx); };
+    release.context = ctx;
+    release.owns = () => !done && gp.context === ctx; // is this surface on top right now?
+    return release;
+  }
 
   function placeNear(pop, pos) {
     pop.style.left = '0px'; pop.style.top = '0px';
@@ -98,6 +115,12 @@
       else if (e.key === 'End') { e.preventDefault(); focusAt(-1); }
       else if (e.key === 'Tab') { e.preventDefault(); close(); }
     });
+    const releasePad = padScope('menu', {
+      up: () => { const i = enabled().indexOf(document.activeElement); focusAt(i < 0 ? -1 : i - 1); },
+      down: () => focusAt(enabled().indexOf(document.activeElement) + 1),
+      confirm: () => { if (buttons.includes(document.activeElement)) document.activeElement.click(); },
+      back: () => { close(); prevFocus?.focus?.({ preventScroll: true }); },
+    });
     const outside = (e) => { if (!menu.contains(e.target) && !(pos.anchor && pos.anchor.contains(e.target))) close(); };
     setTimeout(() => {
       document.addEventListener('mousedown', outside, true);
@@ -108,6 +131,7 @@
     function close() {
       if (!menu.isConnected) return;
       release();
+      releasePad();
       document.removeEventListener('mousedown', outside, true);
       window.removeEventListener('blur', close);
       window.removeEventListener('resize', close);
@@ -251,6 +275,8 @@
       dlg.setAttribute('aria-labelledby', h.id);
       head.append(badge, h);
       const body = mk('p', 'dialog-msg', message);
+      body.id = `${h.id}-msg`;
+      if (message) dlg.setAttribute('aria-describedby', body.id);
       const actions = mk('div', 'dialog-actions');
       const cancel = mk('button', 'btn secondary', cancelLabel);
       const ok = mk('button', `btn ${danger ? 'danger-solid' : 'primary'}`, confirmLabel);
@@ -265,8 +291,18 @@
 
       const prevFocus = document.activeElement;
       (danger ? cancel : ok).focus();
+      const other = () => (document.activeElement === ok ? cancel : ok).focus();
+      const releasePad = padScope('dialog', {
+        left: other, right: other,
+        confirm: () => done(document.activeElement === ok),
+        back: () => done(false),
+      });
+      let settled = false;
       const done = (v) => {
+        if (settled) return;
+        settled = true;
         release();
+        releasePad();
         back.classList.remove('open');
         back.classList.add('closing');
         setTimeout(() => back.remove(), 160);
@@ -276,8 +312,7 @@
       const release = ownKeys((e) => {
         if (e.key === 'Escape') { e.preventDefault(); done(false); }
         else if (e.key === 'Enter') { e.preventDefault(); done(document.activeElement !== cancel); }
-        else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === ok ? cancel : ok).focus(); }
-        else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); (document.activeElement === ok ? cancel : ok).focus(); }
+        else if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); other(); }
       });
       cancel.addEventListener('click', () => done(false));
       ok.addEventListener('click', () => done(true));
@@ -285,6 +320,6 @@
     });
   }
 
-  window.UI = { dropdown, openMenu, closeMenu, menuItem, emptyState, placeNear };
+  window.UI = { dropdown, openMenu, closeMenu, menuItem, emptyState, placeNear, ownKeys, padScope };
   window.confirmDialog = confirmDialog;
 })();

@@ -267,10 +267,10 @@ function renderGrid() {
   if (!state.list.length) {
     const clearSearch = () => { $('#search').value = ''; state.query = ''; render(); $('#search').focus(); };
     UI.emptyState(empty, state.query
-      ? { icon: 'search', title: 'No matches', text: `Nothing in your library matches “${state.query}”.`, action: { label: 'Clear search', icon: 'x', onClick: clearSearch } }
+      ? { icon: 'search', title: 'No matches', text: `No games match “${state.query}”.`, action: { label: 'Clear search', icon: 'x', onClick: clearSearch } }
       : state.filter === 'favorites'
-        ? { icon: 'star', title: 'No favorites yet', text: 'Right-click a game, or select it and press the star, to pin it here.', action: { label: 'Browse all games', icon: 'grid', onClick: () => { state.filter = 'all'; render(); } } }
-        : { icon: 'gamepad', title: 'Your library is empty', text: 'Steam and Epic games show up automatically. Add anything else — an .exe or a shortcut — by hand.', action: { label: 'Add a game', icon: 'plus', kind: 'primary', onClick: () => openModal(null) } });
+        ? { icon: 'star', title: 'No favorites yet', text: 'Right-click a game and choose Add to favorites, or select it and press the star.', action: { label: 'Browse all games', icon: 'grid', onClick: () => { state.filter = 'all'; render(); } } }
+        : { icon: 'gamepad', title: 'Your library is empty', text: 'Steam and Epic games show up automatically. Add anything else, like an .exe or a shortcut, by hand.', action: { label: 'Add a game', icon: 'plus', kind: 'primary', onClick: () => openModal(null) } });
   }
 }
 
@@ -286,8 +286,7 @@ async function renderHero() {
   const token = sameArt ? heroToken : ++heroToken;
   const bg = $('#heroBg'), logo = $('#heroLogo'), title = $('#heroTitle'), meta = $('#heroMeta');
   const disabled = !g;
-  for (const b of ['#playBtn', '#favBtn', '#folderBtn', '#moreBtn']) $(b).disabled = disabled;
-  $('#moreMenu').hidden = true;
+  for (const b of ['#playBtn', '#detailsBtn', '#favBtn', '#folderBtn', '#moreBtn']) $(b).disabled = disabled;
   updatePlayBtn();
 
   $('#hero').classList.toggle('no-game', !g);
@@ -322,6 +321,8 @@ async function renderHero() {
   const fav = state.favorites.has(g.id);
   $('#favBtn').replaceChildren(icon(fav ? 'star-filled' : 'star', 18));
   $('#favBtn').dataset.tip = fav ? 'Remove from favorites' : 'Add to favorites';
+  $('#favBtn').setAttribute('aria-label', $('#favBtn').dataset.tip);
+  $('#favBtn').setAttribute('aria-pressed', fav);
   $('#favBtn').classList.toggle('on', fav);
   $('#folderBtn').disabled = g.source === 'custom' && g.missing;
 
@@ -370,9 +371,9 @@ async function launch(id) {
   if (state.running.has(id)) return toast(`${g.name} is already running`);
   launching = true;
   setTimeout(() => (launching = false), 1500);
-  toast(`Launching ${g.name}…`);
+  toast(`Starting ${g.name}…`);
   const r = await lp.launch(id);
-  if (!r.ok) return toast(`Couldn’t launch: ${r.error}`, true);
+  if (!r.ok) return toast(`Couldn’t start ${g.name}. ${r.error || 'Check that it’s still installed.'}`, true);
   g.lastPlayed = r.lastPlayed;
   if (id === state.selectedId) renderHero();
 }
@@ -384,24 +385,20 @@ async function toggleFavorite() {
   render();
 }
 
-function buildMenu() {
+function openMoreMenu() {
   const g = current();
-  const menu = $('#moreMenu');
+  if (!g) return;
   const items = [];
   if (g.source === 'steam') {
-    items.push(['Open in Steam', () => lp.openSteam(g.id, 'library'), null, 'external-link']);
-    items.push(['Store page', () => lp.openSteam(g.id, 'store'), null, 'external-link']);
+    items.push({ label: 'Open in Steam', icon: 'external-link', onSelect: () => lp.openSteam(g.id, 'library') });
+    items.push({ label: 'Store page', icon: 'external-link', onSelect: () => lp.openSteam(g.id, 'store') });
   }
-  if (g.source === 'custom') items.push(['Edit…', () => openModal(g), null, 'edit']);
-  items.push(['Mods for this game', () => showModsFor(g.id), null, 'puzzle']);
-  if (g.source === 'custom') {
-    items.push(['Remove from Launchpad', () => removeGame(g), 'danger', 'trash']);
-  }
-  menu.replaceChildren(...items.map(([label, fn, cls, ico]) => {
-    const b = UI.menuItem({ label, icon: ico, danger: cls === 'danger' });
-    b.addEventListener('click', () => { menu.hidden = true; fn(); });
-    return b;
-  }));
+  if (g.source === 'custom') items.push({ label: 'Edit…', icon: 'edit', onSelect: () => openModal(g) });
+  items.push({ label: 'Mods for this game', icon: 'puzzle', onSelect: () => showModsFor(g.id) });
+  if (g.source === 'custom') items.push('sep', { label: 'Remove from Launchpad', icon: 'trash', danger: true, onSelect: () => removeGame(g) });
+  const btn = $('#moreBtn');
+  btn.setAttribute('aria-expanded', 'true');
+  UI.openMenu(items, { anchor: btn }, { onClose: () => btn.setAttribute('aria-expanded', 'false') });
 }
 
 async function removeGame(g) {
@@ -417,14 +414,19 @@ async function removeGame(g) {
 }
 
 // ---------- running games ----------
-let playBtnHtml = null;
-function updatePlayBtn() {
-  const b = $('#playBtn');
-  playBtnHtml ??= b.innerHTML;
-  const running = !!state.selectedId && state.running.has(state.selectedId);
+// Shared by the library hero and the details page: a disabled "Running" state while the game is open.
+function setPlayButton(b, running, enabled = true) {
+  if (b.dataset.state !== (running ? 'running' : 'play')) {
+    b.dataset.state = running ? 'running' : 'play';
+    b.replaceChildren(...(running ? [el('span', 'run-dot'), el('span', null, 'Running')] : [icon('play', 18), el('span', null, 'Play')]));
+  }
   b.classList.toggle('running', running);
-  if (running) { b.textContent = 'Running'; b.disabled = true; }
-  else if (b.innerHTML !== playBtnHtml) { b.innerHTML = playBtnHtml; b.disabled = !current(); }
+  b.disabled = running || !enabled;
+  if (running) b.dataset.tip = 'Already running'; else delete b.dataset.tip;
+}
+function updatePlayBtn() {
+  const g = current();
+  setPlayButton($('#playBtn'), !!g && state.running.has(g.id), !!g);
 }
 
 lp.onRunning?.((ids) => {
@@ -436,6 +438,8 @@ lp.onRunning?.((ids) => {
     else if (!on && badge) badge.remove();
   });
   updatePlayBtn();
+  window.gamePage?.syncRunning();
+  window.couch?.syncRunning?.();
 });
 
 lp.onGameUpdate?.((u) => {
@@ -519,8 +523,8 @@ function renderMods() {
   if (empty.hidden) return;
   const refresh = { label: 'Try again', icon: 'refresh', onClick: () => loadMods(true) };
   if (state.modsError) UI.emptyState(empty, { icon: 'alert', tone: 'error', title: 'Couldn’t load mods', text: state.modsError, action: refresh });
-  else if (!state.mods?.length) UI.emptyState(empty, { icon: 'puzzle', title: 'No mods yet', text: 'Add a folder with a mod.json to the mods repo, then refresh.', action: { ...refresh, label: 'Refresh' } });
-  else if (state.modGame && !q) UI.emptyState(empty, { icon: 'puzzle', title: 'No mods for this game yet', text: 'Mods for other games are one click away.', action: { label: 'Show all mods', icon: 'grid', onClick: () => { state.modGame = ''; renderMods(); } } });
+  else if (!state.mods?.length) UI.emptyState(empty, { icon: 'puzzle', title: 'No mods yet', text: 'The mod repository is empty. Add a folder with a mod.json to it, then refresh.', action: { ...refresh, label: 'Refresh' } });
+  else if (state.modGame && !q) UI.emptyState(empty, { icon: 'puzzle', title: 'No mods for this game yet', text: 'Check back later, or browse mods for your other games.', action: { label: 'Show all mods', icon: 'grid', onClick: () => { state.modGame = ''; renderMods(); } } });
   else UI.emptyState(empty, { icon: 'search', title: 'No matches', text: 'No mods match your search.', action: { label: 'Clear search', icon: 'x', onClick: () => { $('#modSearch').value = ''; state.modQuery = ''; renderMods(); } } });
 }
 
@@ -556,7 +560,7 @@ function makeModCard(m) {
   if (game) {
     const cov = coverUrls(game)[0];
     if (cov) { const ci = el('img'); ci.src = cov; ci.onerror = () => ci.remove(); forBtn.append(ci); }
-    forBtn.title = `Go to ${game.name}`;
+    forBtn.dataset.tip = `Go to ${game.name}`;
     forBtn.addEventListener('click', () => { state.filter = 'all'; state.query = ''; $('#search').value = ''; state.selectedId = game.id; render(); select(game.id, true); });
   }
   forBtn.append(document.createTextNode('For '), el('b', null, m.gameName));
@@ -584,9 +588,9 @@ function makeModCard(m) {
   // actions
   const actions = el('div', 'mod-actions');
   const busy = state.busyMods.has(m.id);
-  const btn = (label, cls, fn, disabled) => {
-    const b = el('button', `btn ${cls}`);
-    const ico = { install: 'download', 'ghost danger': 'trash' }[cls] || (/Website|View files/.test(label) ? 'external-link' : null);
+  const btn = (label, cls, fn, disabled, ico) => {
+    const b = el('button', `btn small ${cls}`);
+    b.type = 'button';
     if (busy && /…$/.test(label)) b.append(el('span', 'spinner'));
     else if (ico) b.append(icon(ico, 15));
     b.append(el('span', null, label));
@@ -596,12 +600,12 @@ function makeModCard(m) {
   };
   if (!m.broken) {
     const outdated = m.installedVersion && m.version && m.installedVersion !== m.version;
-    if (!m.installedVersion) btn(busy ? (m.needsBepInEx && !m.bepinexReady ? 'Setting up BepInEx…' : 'Installing…') : 'Install', 'install', () => modAction(m, 'install'), !game || m.error);
-    else if (outdated) btn(busy ? 'Updating…' : `Update to v${m.version}`, 'install', () => modAction(m, 'install'), !game || m.error);
-    if (m.installedVersion) btn(busy && !outdated ? 'Removing…' : 'Uninstall', 'ghost danger', () => modAction(m, 'uninstall'));
-    if (m.link) btn('Website', 'ghost', () => lp.openUrl(m.link));
+    if (!m.installedVersion) btn(busy ? (m.needsBepInEx && !m.bepinexReady ? 'Setting up BepInEx…' : 'Installing…') : 'Install', 'primary', () => modAction(m, 'install'), !game || m.error, 'download');
+    else if (outdated) btn(busy ? 'Updating…' : `Update to v${m.version}`, 'primary', () => modAction(m, 'install'), !game || m.error, 'download');
+    if (m.installedVersion) btn(busy && !outdated ? 'Removing…' : 'Uninstall', 'secondary danger', () => modAction(m, 'uninstall'), false, 'trash');
+    if (m.link) btn('Website', 'secondary', () => lp.openUrl(m.link), false, 'external-link');
   }
-  if (m.pageUrl) btn('View files', 'ghost', () => lp.openUrl(m.pageUrl));
+  if (m.pageUrl) btn('View on GitHub', 'secondary', () => lp.openUrl(m.pageUrl), false, 'external-link');
   body.append(actions);
 
   card.append(thumb, body);
@@ -659,10 +663,25 @@ async function openModal(game) {
   $('#fArgs').value = editing.args || '';
   setCover(editing.cover, game?.art.cover);
   $('#modalBack').hidden = false;
+  modalFocus = document.activeElement;
+  // the dialog owns the keyboard and controller until it closes
+  releaseModal = (() => {
+    const keys = UI.ownKeys((e) => { if (e.key === 'Escape') { e.preventDefault(); closeModal(); } });
+    const pad = UI.padScope('modal', { back: closeModal });
+    return () => { keys(); pad(); };
+  })();
   $('#fName').focus();
   $('#fName').select();
 }
-const closeModal = () => { $('#modalBack').hidden = true; editing = null; };
+let releaseModal = null, modalFocus = null;
+function closeModal() {
+  if ($('#modalBack').hidden) return;
+  $('#modalBack').hidden = true;
+  editing = null;
+  releaseModal?.();
+  releaseModal = null;
+  modalFocus?.focus?.({ preventScroll: true });
+}
 
 $('#browsePath').addEventListener('click', async () => {
   const p = await lp.pickFile('game');
@@ -687,10 +706,11 @@ $('#modal').addEventListener('submit', async (e) => {
     args: $('#fArgs').value.trim(),
     cover: editing.cover,
   });
+  const wasNew = !editing.id;
   closeModal();
   state.selectedId = id;
   await load();
-  toast('Saved');
+  toast(wasNew ? 'Game added' : 'Changes saved');
 });
 
 // ---------- wiring ----------
@@ -700,17 +720,18 @@ document.querySelectorAll('.nav-item').forEach((b) =>
 $('#search').addEventListener('input', (e) => { state.query = e.target.value; render(); });
 $('#sort').addEventListener('change', (e) => { state.sort = e.target.value; render(); });
 $('#playBtn').addEventListener('click', () => state.selectedId && launch(state.selectedId));
+$('#detailsBtn').addEventListener('click', () => state.selectedId && window.gamePage?.open(state.selectedId));
 $('#favBtn').addEventListener('click', toggleFavorite);
 $('#folderBtn').addEventListener('click', () => state.selectedId && lp.openFolder(state.selectedId));
-$('#moreBtn').addEventListener('click', (e) => {
-  e.stopPropagation();
-  const m = $('#moreMenu');
-  if (m.hidden) buildMenu();
-  m.hidden = !m.hidden;
-});
-document.addEventListener('click', () => ($('#moreMenu').hidden = true));
+$('#moreBtn').addEventListener('click', openMoreMenu);
 $('#addGame').addEventListener('click', () => openModal(null));
-$('#refresh').addEventListener('click', async () => { await load(); toast('Library rescanned'); });
+// Rescan: refresh the games, then the installed-mod counts that hang off them.
+async function rescan() {
+  await load();
+  await ModsUI.refreshInstalled();
+  toast('Library rescanned');
+}
+$('#refresh').addEventListener('click', rescan);
 
 // ---------- keyboard & controller navigation ----------
 function columns() {
@@ -734,42 +755,57 @@ function cycleFilter(d) {
   render();
 }
 
+// Library keyboard shortcuts. Overlays (menus, dialogs, the add/edit modal, the mod drawer, the
+// details page, couch mode) take the keyboard while open, so this only runs on the main views.
+const isTyping = (a) => !!a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable);
+const onLibrarySurface = (a) => !a || a === document.body || a === $('#main') || !!a.closest?.('#grid, #gridWrap');
+const NAV_KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 document.addEventListener('keydown', (e) => {
-  if (!$('#modalBack').hidden) { if (e.key === 'Escape') closeModal(); return; }
+  if (e.defaultPrevented || (window.gamepad && window.gamepad.context !== 'library')) return;
   if (state.filter === 'settings') return;
+  const a = document.activeElement;
+  const plain = !e.ctrlKey && !e.altKey && !e.metaKey;
   if (state.filter === 'mods') {
-    const typing = document.activeElement === $('#modSearch');
+    const typing = a === $('#modSearch');
     if (typing && e.key === 'Escape') { $('#modSearch').value = ''; state.modQuery = ''; renderMods(); $('#modSearch').blur(); }
-    else if (!typing && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey && e.key !== ' ') $('#modSearch').focus();
+    else if (!isTyping(a) && plain && e.key.length === 1 && e.key !== ' ') $('#modSearch').focus();
     return;
   }
-  const inSearch = document.activeElement === $('#search');
-  const keys = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-  if (inSearch) {
+  if (a === $('#search')) {
     if (e.key === 'Escape') { $('#search').value = ''; state.query = ''; render(); $('#search').blur(); }
-    else if (e.key === 'ArrowDown' || e.key === 'Enter') { $('#search').blur(); if (e.key === 'Enter' && state.list.length === 1) launch(state.list[0].id); }
+    else if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); $('#search').blur(); if (e.key === 'Enter' && state.list.length === 1) launch(state.list[0].id); }
     return;
   }
-  if (keys[e.key]) { e.preventDefault(); move(...keys[e.key]); }
-  else if (e.key === 'Enter') { e.preventDefault(); state.selectedId && launch(state.selectedId); }
-  else if ((e.ctrlKey && e.key === 'f') || e.key === '/') { e.preventDefault(); $('#search').focus(); }
-  else if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey && e.key !== ' ') { $('#search').focus(); }
+  if (isTyping(a)) return;
+  // a focused control (button, switch, dropdown, radio) keeps Enter, Space and the arrows for itself
+  const onControl = !onLibrarySurface(a);
+  if (NAV_KEYS[e.key]) {
+    if (onControl && a.closest('[role="radiogroup"], [role="tablist"], .dropdown')) return;
+    e.preventDefault();
+    if (onControl) a.blur();
+    move(...NAV_KEYS[e.key]);
+  }
+  else if (e.key === 'Enter') { if (!onControl) { e.preventDefault(); state.selectedId && launch(state.selectedId); } }
+  else if ((e.ctrlKey && e.key === 'f') || (plain && e.key === '/')) { e.preventDefault(); $('#search').focus(); }
+  else if (plain && e.key.length === 1 && e.key !== ' ') $('#search').focus();
 });
 
-// Controller input comes from the shared poller in gamepad.js ('library' is its base context).
-// D-pad/stick move, A plays, Y favorites, LB/RB switch views (only LB/RB while in Mods).
+// Controller input comes from the shared poller in gamepad.js. 'library' is its base context;
+// every overlay pushes its own context, so these only fire on the main views.
+// D-pad/stick move, A plays, X opens details, Y favorites, LB/RB switch views.
 function pollGamepad() {
   const gp = window.gamepad;
   if (!gp) return;
-  const ok = (fn, inMods = false) => () => { if ($('#modalBack').hidden && !window.gamePage?.isOpen() && (inMods || (state.filter !== 'mods' && state.filter !== 'settings'))) fn(); };
-  gp.on('left', ok(() => move(-1, 0)));
-  gp.on('right', ok(() => move(1, 0)));
-  gp.on('up', ok(() => move(0, -1)));
-  gp.on('down', ok(() => move(0, 1)));
-  gp.on('confirm', ok(() => state.selectedId && launch(state.selectedId)));
-  gp.on('favorite', ok(toggleFavorite));
-  gp.on('tab-left', ok(() => cycleFilter(-1), true));
-  gp.on('tab-right', ok(() => cycleFilter(1), true));
+  const inLibrary = (fn) => () => { if (state.filter !== 'mods' && state.filter !== 'settings') fn(); };
+  gp.on('left', inLibrary(() => move(-1, 0)));
+  gp.on('right', inLibrary(() => move(1, 0)));
+  gp.on('up', inLibrary(() => move(0, -1)));
+  gp.on('down', inLibrary(() => move(0, 1)));
+  gp.on('confirm', inLibrary(() => state.selectedId && launch(state.selectedId)));
+  gp.on('secondary', inLibrary(() => state.selectedId && window.gamePage?.open(state.selectedId)));
+  gp.on('favorite', inLibrary(toggleFavorite));
+  gp.on('tab-left', () => cycleFilter(-1));
+  gp.on('tab-right', () => cycleFilter(1));
 }
 pollGamepad();
 

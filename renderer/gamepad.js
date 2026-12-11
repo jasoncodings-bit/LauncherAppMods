@@ -85,19 +85,19 @@
   const PS_COLOR = { a: '#8fb6ff', b: '#ff7a8a', x: '#e9a2ff', y: '#4fe3c1' };
   function glyph(btn, style = api.style) {
     const svg = (inner, w = 24) => `<svg class="pad-glyph" viewBox="0 0 ${w} 24" width="${w}" height="24" aria-hidden="true">${inner}</svg>`;
-    const face = (inner) => svg(`<circle cx="12" cy="12" r="11" fill="#1b2130" stroke="rgba(255,255,255,.28)" stroke-width="1.2"/>${inner}`);
+    const face = (inner) => svg(`<circle cx="12" cy="12" r="11" fill="#202125" stroke="rgba(255,255,255,.28)" stroke-width="1.2"/>${inner}`);
     const pill = (text) => {
       const w = Math.max(30, 10 + text.length * 8);
-      return svg(`<rect x=".6" y="3" width="${w - 1.2}" height="18" rx="6" fill="#1b2130" stroke="rgba(255,255,255,.28)" stroke-width="1.2"/><text x="${w / 2}" y="16.2" text-anchor="middle" font-size="10.5" font-weight="700" font-family="Segoe UI, sans-serif" fill="#e8ecf4">${text}</text>`, w);
+      return svg(`<rect x=".6" y="3" width="${w - 1.2}" height="18" rx="6" fill="#202125" stroke="rgba(255,255,255,.28)" stroke-width="1.2"/><text x="${w / 2}" y="16.2" text-anchor="middle" font-size="10.5" font-weight="700" font-family="Segoe UI, sans-serif" fill="#ececee">${text}</text>`, w);
     };
     if (btn === 'dpad') {
-      return svg('<path d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7z" fill="#1b2130" stroke="rgba(255,255,255,.35)" stroke-width="1.2" stroke-linejoin="round"/><circle cx="12" cy="12" r="1.6" fill="rgba(255,255,255,.5)"/>');
+      return svg('<path d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7z" fill="#202125" stroke="rgba(255,255,255,.35)" stroke-width="1.2" stroke-linejoin="round"/><circle cx="12" cy="12" r="1.6" fill="rgba(255,255,255,.5)"/>');
     }
     if (btn === 'view' || btn === 'menu') {
       if (style === 'playstation') return pill(btn === 'view' ? 'CREATE' : 'OPTIONS');
       const icon = btn === 'view'
-        ? '<rect x="7" y="8" width="7" height="6" rx="1" fill="none" stroke="#e8ecf4" stroke-width="1.5"/><rect x="10" y="10.5" width="7" height="6" rx="1" fill="#1b2130" stroke="#e8ecf4" stroke-width="1.5"/>'
-        : '<path d="M7 8.5h10M7 12h10M7 15.5h10" stroke="#e8ecf4" stroke-width="1.6" stroke-linecap="round"/>';
+        ? '<rect x="7" y="8" width="7" height="6" rx="1" fill="none" stroke="#ececee" stroke-width="1.5"/><rect x="10" y="10.5" width="7" height="6" rx="1" fill="#202125" stroke="#ececee" stroke-width="1.5"/>'
+        : '<path d="M7 8.5h10M7 12h10M7 15.5h10" stroke="#ececee" stroke-width="1.6" stroke-linecap="round"/>';
       return face(icon);
     }
     if (['lb', 'rb', 'lt', 'rt'].includes(btn)) return pill(LABELS[style][btn]);
@@ -111,7 +111,7 @@
       };
       return face(shapes[btn] || '');
     }
-    return face(`<text x="12" y="16.4" text-anchor="middle" font-size="12.5" font-weight="800" font-family="Segoe UI, sans-serif" fill="${XBOX_COLORS[btn] || '#e8ecf4'}">${(LABELS.xbox[btn] || '?')}</text>`);
+    return face(`<text x="12" y="16.4" text-anchor="middle" font-size="12.5" font-weight="800" font-family="Segoe UI, sans-serif" fill="${XBOX_COLORS[btn] || '#ececee'}">${(LABELS.xbox[btn] || '?')}</text>`);
   }
 
   // ---------- polling ----------

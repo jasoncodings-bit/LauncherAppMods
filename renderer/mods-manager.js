@@ -24,10 +24,13 @@
   const fmtBytes = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
   function button(label, cls, fn, opts = {}) {
-    const b = el('button', `btn ${cls || ''}`.trim(), label);
+    const b = el('button', `btn ${cls || ''}`.trim());
     b.type = 'button';
+    if (opts.busy) b.append(el('span', 'spinner'));
+    else if (opts.icon) b.append(icon(opts.icon, 15));
+    if (label) b.append(el('span', null, label));
     b.disabled = !!opts.disabled;
-    if (opts.title) b.title = opts.title;
+    if (opts.title) b.dataset.tip = opts.title;
     b.addEventListener('click', (e) => { e.stopPropagation(); fn(e); });
     return b;
   }
@@ -37,7 +40,8 @@
     s.type = 'button';
     s.setAttribute('role', 'switch');
     s.setAttribute('aria-checked', String(!!on));
-    s.title = label;
+    s.dataset.tip = label;
+    s.setAttribute('aria-label', label);
     s.disabled = !!disabled;
     s.append(el('span'));
     s.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
@@ -139,11 +143,14 @@
 
   async function removeBep(info) {
     const n = info.plugins.length + info.mods.length;
-    const msg =
-      `Remove BepInEx from ${info.gameName}?\n\n` +
-      'This deletes the BepInEx folder and its loader files (winhttp.dll, doorstop_config.ini). ' +
-      (n ? `Everything inside it goes too, including ${plural(n, 'installed plugin')} and their settings and logs.` : 'Any plugins, settings and logs inside it go too.');
-    if (!confirm(msg)) return;
+    const ok = await confirmDialog({
+      title: `Remove BepInEx from ${info.gameName}?`,
+      message: 'This deletes the BepInEx folder and its loader files (winhttp.dll, doorstop_config.ini). ' +
+        (n ? `Everything inside it goes too, including ${plural(n, 'installed mod')} and their settings and logs.` : 'Any plugins, settings and logs inside it go too.'),
+      confirmLabel: 'Remove BepInEx',
+      danger: true,
+    });
+    if (!ok) return;
     const key = `bep:${info.gameId}`;
     ui.busy.add(key);
     rerender();
@@ -168,7 +175,7 @@
       const n = updatesList().length;
       badge.textContent = n || '';
       badge.hidden = !n;
-      badge.title = n ? `${plural(n, 'update')} available` : '';
+      badge.dataset.tip = n ? `${plural(n, 'update')} available` : '';
     }
     if (state.filter !== 'mods' && ui.drawerId) closeDetails();
   }
@@ -191,7 +198,7 @@
     if (!parts.length) parts.push('BepInEx installed');
     const b = el('button', 'pill mods', parts.join(' · '));
     b.type = 'button';
-    b.title = 'Manage mods for this game';
+    b.dataset.tip = 'Manage mods for this game';
     b.addEventListener('click', () => {
       ui.tab = s.installed || (!s.avail && s.bepinex) ? 'installed' : 'browse';
       showModsFor(g.id);
@@ -203,7 +210,7 @@
     const s = gameSummary(g.id);
     if (!s.installed) return;
     const tag = el('span', `card-mods${s.updates ? ' has-update' : ''}`, s.updates ? 'Mod update' : plural(s.installed, 'mod'));
-    tag.title = `${plural(s.installed, 'mod')} installed${s.updates ? `, ${plural(s.updates, 'update')} available` : ''}`;
+    tag.dataset.tip = `${plural(s.installed, 'mod')} installed${s.updates ? `, ${plural(s.updates, 'update')} available` : ''}`;
     art.append(tag);
   }
 
@@ -221,6 +228,7 @@
     for (const info of ui.installed.values()) total += installedCount(info);
     tabs.forEach((t) => {
       t.classList.toggle('active', t.dataset.tab === ui.tab);
+      t.setAttribute('aria-selected', t.dataset.tab === ui.tab);
       if (t.dataset.tab === 'installed') t.querySelector('b').textContent = total || '';
     });
 
@@ -228,14 +236,14 @@
     const ua = $('#modsUpdateAll');
     ua.hidden = !ups.length;
     ua.disabled = ui.updating || state.modsLoading;
-    ua.textContent = ui.updating ? 'Updating…' : `Update all (${ups.length})`;
+    ua.replaceChildren(ui.updating ? el('span', 'spinner') : icon('download', 16), el('span', null, ui.updating ? 'Updating…' : `Update all (${ups.length})`));
 
     if (ui.offline) {
-      const note = el('span', 'mods-offline', ` · Offline: showing the list from ${timeAgo(ui.offline.at) || 'earlier'}`);
-      note.title = ui.offline.error || '';
+      const note = el('span', 'mods-offline', `Offline. Showing the list from ${timeAgo(ui.offline.at) || 'earlier'}.`);
+      note.dataset.tip = ui.offline.error || '';
       $('#modsSub').append(note);
     }
-    $('#modSearch').placeholder = ui.tab === 'installed' ? 'Search installed…' : 'Search mods…';
+    $('#modSearch').placeholder = ui.tab === 'installed' ? 'Search installed mods' : 'Search mods';
 
     if (ui.drawerId) renderDrawer();
 
@@ -252,22 +260,24 @@
   function renderInstalled() {
     const wrap = $('#modsInstalled');
     const q = state.modQuery.trim().toLowerCase();
-    const msg = (text) => wrap.replaceChildren(el('div', 'mm-empty', text));
+    const msg = (opts) => { const box = el('div', 'mm-empty'); UI.emptyState(box, opts); wrap.replaceChildren(box); };
+    const loading = (text) => { const box = el('div', 'mm-loading'); box.append(el('span', 'spinner'), el('span', null, text)); wrap.replaceChildren(box); };
+    const toBrowse = { label: 'Browse mods', icon: 'puzzle', onClick: () => { ui.tab = 'browse'; renderMods(); } };
 
     if (state.modGame) {
       const game = gameOf(state.modGame);
-      if (!game) return msg('That game isn’t installed, so there’s nothing to manage for it yet.');
-      if (!ui.installed.has(state.modGame)) { lookupGame(state.modGame); return msg('Checking the game folder…'); }
+      if (!game) return msg({ icon: 'gamepad', title: 'Game not installed', text: 'Install the game first. Its mods will show up here.' });
+      if (!ui.installed.has(state.modGame)) { lookupGame(state.modGame); return loading('Checking the game folder…'); }
       const info = ui.installed.get(state.modGame);
-      if (!info) return msg('Couldn’t read this game’s folder.');
+      if (!info) return msg({ icon: 'alert', tone: 'error', title: 'Couldn’t read the game folder', text: 'Check that the game is still installed, then rescan your library.' });
       return wrap.replaceChildren(gameBlock(info, q));
     }
-    if (!ui.installedLoaded) return msg('Checking your games…');
+    if (!ui.installedLoaded) return loading('Checking your games…');
     const games = [...ui.installed.values()].filter((i) => i && (installedCount(i) || (i.bepinex && i.bepinex.folder)));
     if (!games.length)
-      return msg('Nothing installed yet. Mods you install from Browse, and BepInEx plugins you add to a game yourself, show up here.');
+      return msg({ icon: 'puzzle', title: 'No mods installed', text: 'Mods you install from Browse, and BepInEx plugins you add to a game yourself, show up here.', action: toBrowse });
     const blocks = games.map((i) => gameBlock(i, q)).filter(Boolean);
-    if (!blocks.length) return msg('Nothing installed matches your search.');
+    if (!blocks.length) return msg({ icon: 'search', title: 'No matches', text: 'No installed mods match your search.', action: { label: 'Clear search', icon: 'x', onClick: () => { $('#modSearch').value = ''; state.modQuery = ''; renderMods(); } } });
     wrap.replaceChildren(...blocks);
   }
 
@@ -291,13 +301,13 @@
     title.append(el('p', null, n ? `${n} installed${enabled < n ? ` · ${n - enabled} disabled` : ''}` : 'No mods installed'));
     const tools = el('div', 'mm-game-tools');
     if ((state.mods || []).some((m) => m.gameId === info.gameId))
-      tools.append(button('Browse mods', 'ghost', () => { ui.tab = 'browse'; state.modGame = info.gameId; renderMods(); }));
-    if (info.folderFound) tools.append(button('Game folder', 'ghost', () => lp.openFolder(info.gameId)));
+      tools.append(button('Browse mods', 'secondary small', () => { ui.tab = 'browse'; state.modGame = info.gameId; renderMods(); }, { icon: 'puzzle' }));
+    if (info.folderFound) tools.append(button('Install folder', 'secondary small', () => lp.openFolder(info.gameId), { icon: 'folder' }));
     head.append(cover, title, tools);
     block.append(head);
 
     if (!info.folderFound) {
-      block.append(el('div', 'mm-empty small', 'Couldn’t find this game’s install folder.'));
+      block.append(el('div', 'mm-note', 'Couldn’t find this game’s install folder. Rescan your library and try again.'));
       return block;
     }
     block.append(bepPanel(info));
@@ -306,7 +316,7 @@
     for (const m of mods) list.append(modRow(info, m));
     for (const p of plugins) list.append(pluginRow(info, p));
     if (list.childElementCount) block.append(list);
-    else if (!n) block.append(el('div', 'mm-empty small', 'No mods installed for this game.'));
+    else if (!n) block.append(el('div', 'mm-note', 'No mods installed for this game.'));
     return block;
   }
 
@@ -330,10 +340,10 @@
     if (b.folder) {
       const acts = el('div', 'mm-bep-actions');
       acts.append(
-        button('Plugins folder', 'ghost', () => openBep(info.gameId, 'plugins'), { disabled: !b.hasPlugins }),
-        button('Open log', 'ghost', () => openBep(info.gameId, 'log'), { disabled: !b.hasLog, title: b.hasLog ? 'BepInEx/LogOutput.log' : 'No log yet. Start the game once.' }),
-        button('Config folder', 'ghost', () => openBep(info.gameId, 'config'), { disabled: !b.hasConfig }),
-        button(busy ? 'Removing…' : 'Remove BepInEx', 'ghost danger', () => removeBep(info), { disabled: busy })
+        button('Plugins folder', 'secondary small', () => openBep(info.gameId, 'plugins'), { disabled: !b.hasPlugins }),
+        button('Open log', 'secondary small', () => openBep(info.gameId, 'log'), { disabled: !b.hasLog, title: b.hasLog ? 'BepInEx\\LogOutput.log' : 'No log yet. Start the game once.' }),
+        button('Config folder', 'secondary small', () => openBep(info.gameId, 'config'), { disabled: !b.hasConfig }),
+        button(busy ? 'Removing…' : 'Remove BepInEx', 'secondary small danger', () => removeBep(info), { disabled: busy, busy })
       );
       p.append(acts);
     }
@@ -348,7 +358,7 @@
 
     const main = el('div', 'mm-row-main');
     const name = el(im.inRepo ? 'button' : 'span', 'mm-row-name', im.name);
-    if (im.inRepo) { name.type = 'button'; name.title = 'Details'; name.addEventListener('click', () => openDetails(im.id)); }
+    if (im.inRepo) { name.type = 'button'; name.dataset.tip = 'Details'; name.addEventListener('click', () => openDetails(im.id)); }
     main.append(name);
     const sub = el('div', 'mm-row-sub');
     sub.append(el('span', 'mm-src', 'Launchpad'));
@@ -363,8 +373,8 @@
     row.append(el('span', `mm-state${im.enabled ? ' on' : ''}`, im.enabled ? 'Enabled' : 'Disabled'));
     const acts = el('div', 'mm-row-actions');
     if (outdated && m && m.gameId)
-      acts.append(button(state.busyMods.has(im.id) ? 'Updating…' : 'Update', 'mm-primary', () => modAction(m, 'install'), { disabled: busy || ui.updating }));
-    acts.append(button('Uninstall', 'ghost danger', () => modAction(m || { id: im.id, name: im.name, gameName: info.gameName }, 'uninstall'), { disabled: busy }));
+      acts.append(button(state.busyMods.has(im.id) ? 'Updating…' : 'Update', 'primary small', () => modAction(m, 'install'), { disabled: busy || ui.updating, busy: state.busyMods.has(im.id), icon: 'download' }));
+    acts.append(button('Uninstall', 'secondary small danger', () => modAction(m || { id: im.id, name: im.name, gameName: info.gameName }, 'uninstall'), { disabled: busy }));
     row.append(acts);
     return row;
   }
@@ -392,6 +402,17 @@
     const m = modById(id);
     if (!m) return;
     ui.drawerId = id;
+    if ($('#modDrawerBack').hidden) {
+      drawerFocus = document.activeElement;
+      // the drawer owns the keyboard and controller while it's open
+      const keys = UI.ownKeys((e) => { if (e.key === 'Escape') { e.preventDefault(); closeDetails(); } });
+      const pad = UI.padScope('drawer', {
+        back: closeDetails,
+        up: () => $('#modDrawer').scrollBy({ top: -160, behavior: 'smooth' }),
+        down: () => $('#modDrawer').scrollBy({ top: 160, behavior: 'smooth' }),
+      });
+      releaseDrawer = () => { keys(); pad(); };
+    }
     $('#modDrawerBack').hidden = false;
     renderDrawer();
     $('#modDrawer').scrollTop = 0;
@@ -407,9 +428,14 @@
     if (ui.drawerId === id) renderDrawer();
   }
 
+  let releaseDrawer = null, drawerFocus = null;
   function closeDetails() {
     ui.drawerId = null;
+    if ($('#modDrawerBack').hidden) return;
     $('#modDrawerBack').hidden = true;
+    releaseDrawer?.();
+    releaseDrawer = null;
+    if (drawerFocus?.isConnected) drawerFocus.focus({ preventScroll: true });
   }
 
   function renderDrawer() {
@@ -432,7 +458,7 @@
       hero.append(img);
     } else hero.append(makeFallback({ name: m.name, icon: game?.icon }));
     if (m.category) hero.append(el('span', 'mod-cat', m.category));
-    const close = button('Close', 'md-close', closeDetails);
+    const close = button('', 'icon subtle md-close', closeDetails, { icon: 'x', title: 'Close (Esc)' });
     close.setAttribute('aria-label', 'Close details');
     hero.append(close);
 
@@ -447,7 +473,7 @@
     // status
     const status = el('div', 'md-status');
     if (m.installedVersion) {
-      status.append(el('span', `mm-chip ${m.disabled ? 'warn' : 'ok'}`, m.disabled ? 'Installed · Disabled' : 'Installed · Enabled'));
+      status.append(el('span', `mm-chip ${m.disabled ? 'warn' : 'ok'}`, m.disabled ? 'Installed, disabled' : 'Installed'));
       status.append(el('span', null, `Installed version v${m.installedVersion}`));
       if (outdated) status.append(el('span', 'mm-update', `v${m.version} available`));
     } else status.append(el('span', 'mm-chip', 'Not installed'));
@@ -458,16 +484,16 @@
     if (!m.broken) {
       const needsSetup = m.needsBepInEx && !m.bepinexReady;
       if (!m.installedVersion)
-        acts.append(button(busy ? (needsSetup ? 'Setting up BepInEx…' : 'Installing…') : 'Install', 'mm-primary', () => modAction(m, 'install'), { disabled: busy || !game || !!m.error }));
+        acts.append(button(busy ? (needsSetup ? 'Setting up BepInEx…' : 'Installing…') : 'Install', 'primary', () => modAction(m, 'install'), { disabled: busy || !game || !!m.error, busy, icon: 'download' }));
       else if (outdated)
-        acts.append(button(busy ? 'Updating…' : `Update to v${m.version}`, 'mm-primary', () => modAction(m, 'install'), { disabled: busy || !game || !!m.error }));
+        acts.append(button(busy ? 'Updating…' : `Update to v${m.version}`, 'primary', () => modAction(m, 'install'), { disabled: busy || !game || !!m.error, busy, icon: 'download' }));
       if (m.installedVersion) {
-        acts.append(button(m.disabled ? 'Enable' : 'Disable', 'ghost', () => setModEnabled(m.id, m.disabled, m.name), { disabled: busy }));
-        acts.append(button('Uninstall', 'ghost danger', () => modAction(m, 'uninstall'), { disabled: busy }));
+        acts.append(button(m.disabled ? 'Enable' : 'Disable', 'secondary', () => setModEnabled(m.id, m.disabled, m.name), { disabled: busy }));
+        acts.append(button('Uninstall', 'secondary danger', () => modAction(m, 'uninstall'), { disabled: busy, icon: 'trash' }));
       }
-      if (m.link) acts.append(button('Website', 'ghost', () => lp.openUrl(m.link)));
+      if (m.link) acts.append(button('Website', 'secondary', () => lp.openUrl(m.link), { icon: 'external-link' }));
     }
-    if (m.pageUrl) acts.append(button('View on GitHub', 'ghost', () => lp.openUrl(m.pageUrl)));
+    if (m.pageUrl) acts.append(button('View on GitHub', 'secondary', () => lp.openUrl(m.pageUrl), { icon: 'external-link' }));
     body.append(acts);
     if (m.error) body.append(el('div', 'mod-err', m.error));
     if (!m.broken && !game) body.append(el('p', 'md-note', `Install ${m.gameName} to use this mod.`));
@@ -482,7 +508,7 @@
         x.append(el('span', null, label), el('b', null, value));
         req.append(x);
       };
-      li('Game', game ? `${m.gameName} (installed)` : `${m.gameName} (not installed)`, game ? 'ok' : 'no');
+      li('Game', game ? `${m.gameName} (installed)` : `${m.gameName} (not installed)`, game ? 'ok' : 'warn');
       if (m.needsBepInEx)
         li('Mod loader', m.bepinexReady ? 'BepInEx 5 (installed)' : game ? 'BepInEx 5 (set up automatically on install)' : 'BepInEx 5', m.bepinexReady ? 'ok' : 'warn');
       if (m.requires && !/^\s*bepinex[\s\d.x]*$/i.test(m.requires)) li('Also needs', m.requires, 'warn');
@@ -498,7 +524,7 @@
         r.append(el('code', 'md-file-name', f));
         const dest = winPath(root, m.installPath, f);
         r.append(el('span', 'md-file-dest', `→ ${dest}${m.installedVersion && m.disabled ? '.disabled' : ''}`));
-        r.title = game ? winPath(game.installDir, m.installPath, f) : dest;
+        r.dataset.tip = game ? winPath(game.installDir, m.installPath, f) : dest;
         table.append(r);
       }
       const note = el('p', 'md-note', m.installPath ? `Installed into ${winPath('<game folder>', m.installPath)}.` : 'Installed into the game’s main folder.');
@@ -509,7 +535,7 @@
     if (!m.broken) {
       const rd = ui.readme.get(m.id);
       let content;
-      if (!rd || rd.status === 'loading') content = el('p', 'md-note', 'Loading README…');
+      if (!rd || rd.status === 'loading') { content = el('p', 'md-note mm-loading-inline'); content.append(el('span', 'spinner'), el('span', null, 'Loading README…')); }
       else if (rd.status === 'none') content = el('p', 'md-note', 'This mod has no README.');
       else if (rd.status === 'error') content = el('p', 'mod-err', rd.error);
       else {
@@ -542,12 +568,6 @@
   );
   $('#modsUpdateAll').addEventListener('click', updateAll);
   $('#modDrawerBack').addEventListener('mousedown', (e) => { if (e.target.id === 'modDrawerBack') closeDetails(); });
-  // While the drawer is open it owns the keyboard (Escape closes it).
-  document.addEventListener('keydown', (e) => {
-    if (!ui.drawerId) return;
-    e.stopImmediatePropagation();
-    if (e.key === 'Escape') closeDetails();
-  }, true);
 
   window.ModsUI = {
     ui,

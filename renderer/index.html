@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="couch.css" />
 </head>
 <body>
-  <header id="titlebar"><span class="brand-mark" data-icon="logo" data-size="14"></span><span class="brand-name">Launchpad</span></header>
+  <header id="titlebar"><span class="brand-name">Launchpad</span></header>
 
   <div id="app">
     <aside id="sidebar">
@@ -41,12 +41,10 @@
           <div id="heroMeta"></div>
           <div id="heroActions">
             <button id="playBtn" class="btn play"><span data-icon="play" data-size="18"></span><span>Play</span></button>
-            <button id="favBtn" class="btn icon" data-tip="Favorite" aria-label="Favorite"><span data-icon="star" data-size="18"></span></button>
+            <button id="detailsBtn" class="btn glass" data-tip="Game details (Space)"><span data-icon="info" data-size="18"></span><span>Details</span></button>
+            <button id="favBtn" class="btn icon" data-tip="Add to favorites" aria-label="Add to favorites"><span data-icon="star" data-size="18"></span></button>
             <button id="folderBtn" class="btn icon" data-tip="Open install folder" aria-label="Open install folder"><span data-icon="folder" data-size="18"></span></button>
-            <div class="menu-wrap">
-              <button id="moreBtn" class="btn icon" data-tip="More options" aria-label="More options"><span data-icon="more" data-size="18"></span></button>
-              <div id="moreMenu" class="menu" hidden></div>
-            </div>
+            <button id="moreBtn" class="btn icon" data-tip="More options" aria-label="More options" aria-haspopup="menu"><span data-icon="more" data-size="18"></span></button>
           </div>
         </div>
       </section>
@@ -64,7 +62,7 @@
           <option value="playtime">Playtime</option>
         </select>
         <span id="count"></span>
-        <div id="gridSize" class="segmented" role="radiogroup" aria-label="Cover size">
+        <div id="gridSize" class="segmented icons" role="radiogroup" aria-label="Cover size">
           <button type="button" data-size="small" role="radio" data-tip="Small covers" aria-label="Small covers"><span data-icon="size-s"></span></button>
           <button type="button" data-size="medium" role="radio" data-tip="Medium covers" aria-label="Medium covers"><span data-icon="size-m"></span></button>
           <button type="button" data-size="large" role="radio" data-tip="Large covers" aria-label="Large covers"><span data-icon="size-l"></span></button>
@@ -77,7 +75,7 @@
       </div>
 
       <section id="modsView" hidden>
-        <div class="mods-head">
+        <div class="view-head mods-head">
           <div>
             <h1>Mods</h1>
             <p id="modsSub"></p>
@@ -88,13 +86,13 @@
               <input id="modSearch" type="search" placeholder="Search mods" autocomplete="off" spellcheck="false" />
             </div>
             <select id="modGame" title="Filter by game" aria-label="Filter by game" data-lead-icon="gamepad"><option value="">All games</option></select>
-            <button id="modsRefresh" class="btn secondary" data-tip="Reload the mod list from GitHub"><span data-icon="refresh"></span><span>Refresh</span></button>
+            <button id="modsRefresh" class="btn secondary" data-tip="Reload the mod list from GitHub" data-tip-pos="bottom"><span data-icon="refresh"></span><span>Refresh</span></button>
             <button id="modsUpdateAll" class="btn primary" hidden><span data-icon="download"></span><span>Update all</span></button>
           </div>
         </div>
-        <div id="modsTabs" class="mods-tabs">
-          <button type="button" data-tab="browse" class="active">Browse</button>
-          <button type="button" data-tab="installed">Installed <b></b></button>
+        <div id="modsTabs" class="tabs" role="tablist" aria-label="Mods">
+          <button type="button" role="tab" data-tab="browse" class="active">Browse</button>
+          <button type="button" role="tab" data-tab="installed">Installed <b></b></button>
         </div>
         <div id="modsWrap">
           <div id="modsGrid"></div>
@@ -109,13 +107,13 @@
   </div>
 
   <div id="modalBack" hidden>
-    <form id="modal">
+    <form id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
       <div class="modal-head">
         <h2 id="modalTitle">Add a game</h2>
         <button type="button" id="closeModal" class="btn icon subtle" aria-label="Close"><span data-icon="x"></span></button>
       </div>
       <div class="modal-body">
-        <div id="coverPreview" tabindex="0" role="button" aria-label="Choose cover art"><span><i data-icon="image" data-size="22"></i>Choose cover<small>600 × 900 looks best</small></span></div>
+        <div id="coverPreview" tabindex="0" role="button" aria-label="Choose cover art"><span><i data-icon="image" data-size="22"></i>Choose cover art<small>600 × 900 looks best</small></span></div>
         <div class="fields">
           <label>Name<input id="fName" required /></label>
           <label>Program or shortcut
@@ -133,7 +131,7 @@
   </div>
 
   <div id="modDrawerBack" hidden>
-    <aside id="modDrawer" tabindex="-1" aria-label="Mod details"></aside>
+    <aside id="modDrawer" tabindex="-1" role="dialog" aria-modal="true" aria-label="Mod details"></aside>
   </div>
 
   <div id="toast" role="status" aria-live="polite"></div>
@@ -141,7 +139,7 @@
   <script src="ui.js"></script>
   <script src="app-ui.js"></script>
   <script src="gamepad.js"></script>
-  <script src="perf.js"></script><!-- [perf] helpers: lpImg, lpReconcile, error forwarding -->
+  <script src="perf.js"></script>
   <script src="renderer.js"></script>
   <script src="mods-markdown.js"></script>
   <script src="mods-manager.js"></script>
