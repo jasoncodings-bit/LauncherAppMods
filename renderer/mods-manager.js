@@ -342,7 +342,7 @@
       acts.append(
         button('Plugins folder', 'secondary small', () => openBep(info.gameId, 'plugins'), { disabled: !b.hasPlugins }),
         button('Open log', 'secondary small', () => openBep(info.gameId, 'log'), { disabled: !b.hasLog, title: b.hasLog ? 'BepInEx\\LogOutput.log' : 'No log yet. Start the game once.' }),
-        button('Config folder', 'secondary small', () => openBep(info.gameId, 'config'), { disabled: !b.hasConfig }),
+        button('Mod settings', 'secondary small', () => ConfigUI.open(info.gameId), { icon: 'settings', disabled: !b.hasConfig, title: b.hasConfig ? 'Edit the mods’ config files' : 'No configs yet. Start the game once with mods installed.' }),
         button(busy ? 'Removing…' : 'Remove BepInEx', 'secondary small danger', () => removeBep(info), { disabled: busy, busy })
       );
       p.append(acts);
@@ -372,6 +372,8 @@
 
     row.append(el('span', `mm-state${im.enabled ? ' on' : ''}`, im.enabled ? 'Enabled' : 'Disabled'));
     const acts = el('div', 'mm-row-actions');
+    if (info.bepinex && info.bepinex.hasConfig)
+      acts.append(button('', 'icon subtle small', () => ConfigUI.open(info.gameId, { hint: im.name }), { icon: 'settings', title: 'Settings' }));
     if (outdated && m && m.gameId)
       acts.append(button(state.busyMods.has(im.id) ? 'Updating…' : 'Update', 'primary small', () => modAction(m, 'install'), { disabled: busy || ui.updating, busy: state.busyMods.has(im.id), icon: 'download' }));
     acts.append(button('Uninstall', 'secondary small danger', () => modAction(m || { id: im.id, name: im.name, gameName: info.gameName }, 'uninstall'), { disabled: busy }));
@@ -383,6 +385,7 @@
     const busy = ui.busy.has(`plugin:${info.gameId}:${p.rel}`);
     const row = el('div', `mm-row${p.enabled ? '' : ' off'}`);
     row.append(toggleSwitch(p.enabled, p.enabled ? 'Disable' : 'Enable', () => setPluginEnabled(info.gameId, p, !p.enabled), busy));
+    const pluginName = p.name.replace(/\.dll$/i, '');
     const main = el('div', 'mm-row-main');
     main.append(el('span', 'mm-row-name', p.name.replace(/\.dll$/i, '')));
     const sub = el('div', 'mm-row-sub');
@@ -393,7 +396,10 @@
     main.append(sub);
     row.append(main);
     row.append(el('span', `mm-state${p.enabled ? ' on' : ''}`, p.enabled ? 'Enabled' : 'Disabled'));
-    row.append(el('div', 'mm-row-actions'));
+    const pacts = el('div', 'mm-row-actions');
+    if (info.bepinex && info.bepinex.hasConfig)
+      pacts.append(button('', 'icon subtle small', () => ConfigUI.open(info.gameId, { hint: pluginName }), { icon: 'settings', title: 'Settings' }));
+    row.append(pacts);
     return row;
   }
 
@@ -489,6 +495,7 @@
         acts.append(button(busy ? 'Updating…' : `Update to v${m.version}`, 'primary', () => modAction(m, 'install'), { disabled: busy || !game || !!m.error, busy, icon: 'download' }));
       if (m.installedVersion) {
         acts.append(button(m.disabled ? 'Enable' : 'Disable', 'secondary', () => setModEnabled(m.id, m.disabled, m.name), { disabled: busy }));
+        if (game) acts.append(button('Settings', 'secondary', () => ConfigUI.open(m.gameId, { hint: m.name }), { icon: 'settings', title: 'Edit this mod’s config file' }));
         acts.append(button('Uninstall', 'secondary danger', () => modAction(m, 'uninstall'), { disabled: busy, icon: 'trash' }));
       }
       if (m.link) acts.append(button('Website', 'secondary', () => lp.openUrl(m.link), { icon: 'external-link' }));
