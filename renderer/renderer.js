@@ -1,7 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const lp = window.api;
 
-const CDN = (appid) => `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/`;
+const CDN = (appid) => `lpimg://steam/${appid}/`; // [perf] Steam CDN via the lpimg:// disk cache (lib/image-cache.js)
 const SOURCE_LABEL = { steam: 'Steam', epic: 'Epic', custom: 'PC', shortcut: 'Shortcut', gog: 'GOG', ubisoft: 'Ubisoft' };
 
 const state = {
@@ -95,32 +95,58 @@ function toast(msg, isError = false) {
 }
 
 // ---------- data ----------
+// [perf] instant startup: paint the cached library first, then apply the fresh scan in place
+// (keyed grid update: no flicker, selection and scroll kept). Fresh scans pushed by main arrive
+// through lp.onLibraryUpdated; results carry a scanId so the same scan is never applied twice.
+let firstLoad = true;
 async function load(keepSelection = true) {
+  if (firstLoad && lp.getCachedLibrary) {
+    firstLoad = false;
+    const cached = await lp.getCachedLibrary().catch(() => null);
+    if (cached && cached.games && cached.games.length) {
+      applyLibrary(cached, keepSelection);
+      // fresh already, or main will push the startup scan through onLibraryUpdated when it ends
+      if (cached.cached === false || lp.onLibraryUpdated) return;
+    }
+  }
   if (!state.games.length) showLibrarySkeleton();
   document.body.classList.add('scanning');
   const lib = await lp.getLibrary();
   document.body.classList.remove('scanning');
+  applyLibrary(lib, keepSelection);
+}
+function applyLibrary(lib, keepSelection = true) {
+  if (!lib || !Array.isArray(lib.games)) return;
+  if (lib.scanId && lib.scanId === state.scanId) return; // already applied
+  state.scanId = lib.scanId || null;
   hideLibrarySkeleton();
-  applyGridSize(lib.settings.gridSize);
+  if (lib.settings) applyGridSize(lib.settings.gridSize);
   state.games = lib.games;
   state.favorites = new Set(lib.favorites);
   state.hidden = new Set(lib.hidden);
   if (lib.running) state.running = new Set(lib.running);
   if (!keepSelection) state.selectedId = null;
-  if (!lib.steamFound) toast('Steam wasn’t found. You can still add games manually.');
+  if (!lib.cached && !lib.steamFound && !state.steamWarned) {
+    state.steamWarned = true;
+    toast('Steam wasn’t found. You can still add games manually.');
+  }
+  lpPruneCache($('#grid'), new Set(state.games.map((g) => g.id)));
   render();
   window.couch?.libraryLoaded(lib);
+  if (state.games.length && !performance.getEntriesByName('lp-first-content').length) performance.mark('lp-first-content');
 }
+if (lp.onLibraryUpdated) lp.onLibraryUpdated((lib) => applyLibrary(lib));
 
 function matches(g, filter) {
   if (filter === 'favorites') return state.favorites.has(g.id);
   return true;
 }
 
+const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true }); // [perf]
 function computeList() {
   const q = state.query.trim().toLowerCase();
   const list = state.games.filter((g) => matches(g, state.filter) && (!q || g.name.toLowerCase().includes(q)));
-  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+  const byName = (a, b) => nameCollator.compare(a.name, b.name); // [perf] was localeCompare(…, options): built a collator per comparison
   if (state.sort === 'name') list.sort(byName);
   else if (state.sort === 'size') list.sort((a, b) => b.size - a.size || byName(a, b));
   else if (state.sort === 'playtime') list.sort((a, b) => (b.playtime || 0) - (a.playtime || 0) || byName(a, b));
@@ -184,7 +210,9 @@ function makeCard(g) {
   const fallback = () => art.prepend(makeFallback(g));
   if (urls.length) {
     const img = el('img');
-    img.loading = 'lazy';
+    // [perf] the first screenful loads eagerly: lazy images in a not-yet-shown window start ~60 ms late
+    img.loading = eagerCards-- > 0 ? 'eager' : 'lazy';
+    img.decoding = 'async';
     img.draggable = false;
     let i = 0;
     img.onerror = () => {
@@ -216,9 +244,23 @@ function makeCard(g) {
   return card;
 }
 
+// [perf] a card is rebuilt only when something it shows changes. If makeCard() starts reading other
+// state (e.g. a "running" set), add it here.
+let eagerCards = 0;
+// Everything makeCard reads besides the game object, so a card is rebuilt when any of it changes.
+function cardSig(g) {
+  const mods = window.ModsUI?.gameSummary?.(g.id);
+  return JSON.stringify(g)
+    + (state.favorites.has(g.id) ? '|fav' : '')
+    + (state.running.has(g.id) ? '|run' : '')
+    + (mods ? `|m${mods.installed || 0}u${mods.updates || 0}` : '');
+}
 function renderGrid() {
   const grid = $('#grid');
-  grid.replaceChildren(...state.list.map(makeCard));
+  // [perf] keyed update instead of replaceChildren(...map(makeCard)): keeps decoded images, scroll and focus
+  eagerCards = 24;
+  const nodes = lpReconcile(grid, state.list, (g) => g.id, cardSig, makeCard);
+  for (const n of nodes) n.classList.toggle('selected', n.dataset.id === state.selectedId);
   $('#count').textContent = `${state.list.length} game${state.list.length === 1 ? '' : 's'}`;
   const empty = $('#empty');
   empty.hidden = state.list.length > 0;
@@ -233,9 +275,15 @@ function renderGrid() {
 }
 
 let heroToken = 0;
+let heroArtKey = null; // [perf]
 async function renderHero() {
   const g = current();
-  const token = ++heroToken;
+  // [perf] same game, same art: keep the hero image/logo as they are (no title/logo flicker on re-render),
+  // and keep the token so a still-pending art load for it can finish
+  const artKey = g ? JSON.stringify([g.id, g.name, g.art, g.source, g.appid]) : null;
+  const sameArt = artKey !== null && artKey === heroArtKey;
+  heroArtKey = artKey;
+  const token = sameArt ? heroToken : ++heroToken;
   const bg = $('#heroBg'), logo = $('#heroLogo'), title = $('#heroTitle'), meta = $('#heroMeta');
   const disabled = !g;
   for (const b of ['#playBtn', '#favBtn', '#folderBtn', '#moreBtn']) $(b).disabled = disabled;
@@ -254,8 +302,10 @@ async function renderHero() {
   }
 
   title.textContent = g.name;
-  title.hidden = false;
-  logo.hidden = true;
+  if (!sameArt) {
+    title.hidden = false;
+    logo.hidden = true;
+  }
 
   const pills = [el('span', `pill ${g.source}`, SOURCE_LABEL[g.source])];
   const played = timeAgo(g.lastPlayed);
@@ -276,6 +326,7 @@ async function renderHero() {
   $('#folderBtn').disabled = g.source === 'custom' && g.missing;
 
   // background art
+  if (sameArt) return; // [perf]
   const [heroUrl, logoUrl] = await Promise.all([firstLoading(heroUrls(g)), firstLoading(logoUrls(g))]);
   if (token !== heroToken) return;
   if (heroUrl) {
@@ -480,7 +531,7 @@ function makeModCard(m) {
 
   // thumbnail: the mod's own image, else the game's art
   const thumb = el('div', 'mod-thumb');
-  const urls = [m.imageUrl, ...(game ? [...heroUrls(game), ...coverUrls(game)] : [])].filter(Boolean);
+  const urls = [lpImg(m.imageUrl) /* [perf] via lpimg:// cache */, ...(game ? [...heroUrls(game), ...coverUrls(game)] : [])].filter(Boolean);
   const fallback = () => thumb.prepend(makeFallback({ name: m.name, icon: game?.icon }));
   if (urls.length) {
     const img = el('img');

@@ -559,6 +559,7 @@
     updateBadge,
     heroPill,
     decorateCard,
+    gameSummary,
     extraGames,
     renderTab,
     openDetails,

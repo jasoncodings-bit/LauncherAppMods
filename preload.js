@@ -46,4 +46,13 @@ contextBridge.exposeInMainWorld('api', {
   getGameDetails: (id, force) => ipcRenderer.invoke('getGameDetails', id, force),
   setFullscreen: (on) => ipcRenderer.invoke('setFullscreen', on),
   onCouchToggle: (fn) => ipcRenderer.on('couch:toggle', () => fn()),
+  // [perf] instant startup + error forwarding
+  getCachedLibrary: () => ipcRenderer.invoke('getCachedLibrary'),
+  onLibraryUpdated: (cb) => {
+    const fn = (_e, lib) => cb(lib);
+    ipcRenderer.on('libraryUpdated', fn);
+    return () => ipcRenderer.removeListener('libraryUpdated', fn);
+  },
+  logError: (info) => ipcRenderer.send('logError', info),
+  // [/perf]
 });
