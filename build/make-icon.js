@@ -4,10 +4,16 @@ const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
-const html = `<html><body style="margin:0;background:transparent">
-<div style="width:256px;height:256px;border-radius:56px;background:linear-gradient(135deg,#6c8cff,#9b7bff);display:flex;align-items:center;justify-content:center">
-  <svg width="140" height="140" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="#fff"/></svg>
-</div></body></html>`;
+// Dark tile (the app's surface colour) with a white rocket, accent fins, window and flame.
+const SVG = `<svg width="256" height="256" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+  <rect width="256" height="256" rx="58" fill="#16181d"/>
+  <rect x="1.5" y="1.5" width="253" height="253" rx="56.5" fill="none" stroke="#2a2d35" stroke-width="3"/>
+  <path d="M90 134 L62 166 Q57 173 66 173 L92 173 Z M166 134 L194 166 Q199 173 190 173 L164 173 Z" fill="#7aaaff"/>
+  <path d="M128 46 C156 70 169 102 169 138 L169 172 L87 172 L87 138 C87 102 100 70 128 46 Z" fill="#f1f3f7"/>
+  <circle cx="128" cy="114" r="15" fill="#7aaaff"/>
+  <path d="M112 184 L144 184 C144 200 136 210 128 218 C120 210 112 200 112 184 Z" fill="#7aaaff"/>
+</svg>`;
+const html = `<html><body style="margin:0;background:transparent">${SVG}</body></html>`;
 
 function ico(pngs) {
   const header = Buffer.alloc(6);
