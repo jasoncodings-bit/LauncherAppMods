@@ -79,7 +79,7 @@ function firstLoading(urls) {
 let toastTimer;
 function toast(msg, isError = false) {
   const t = $('#toast');
-  t.textContent = msg;
+  t.replaceChildren(icon(isError ? 'alert' : 'check', 16), el('span', null, msg));
   t.classList.toggle('error', isError);
   t.classList.add('show');
   clearTimeout(toastTimer);
@@ -88,9 +88,12 @@ function toast(msg, isError = false) {
 
 // ---------- data ----------
 async function load(keepSelection = true) {
-  $('#empty').hidden = false;
-  $('#empty').textContent = 'Scanning your library…';
+  if (!state.games.length) showLibrarySkeleton();
+  document.body.classList.add('scanning');
   const lib = await lp.getLibrary();
+  document.body.classList.remove('scanning');
+  hideLibrarySkeleton();
+  applyGridSize(lib.settings.gridSize);
   state.games = lib.games;
   state.favorites = new Set(lib.favorites);
   state.hidden = new Set(lib.hidden);
@@ -178,15 +181,21 @@ function makeCard(g) {
   } else fallback();
 
   if (g.source !== 'steam') art.append(el('span', 'card-src', SOURCE_LABEL[g.source]));
-  if (state.favorites.has(g.id)) art.append(el('span', 'card-fav', '★'));
-  const play = el('span', 'card-play', '▶');
-  play.title = 'Play';
+  if (state.favorites.has(g.id)) {
+    const fav = el('span', 'card-fav');
+    fav.append(icon('star-filled', 14));
+    art.append(fav);
+  }
+  const play = el('span', 'card-play');
+  play.append(icon('play', 20));
+  play.dataset.tip = 'Play';
   play.addEventListener('click', (e) => { e.stopPropagation(); select(g.id); launch(g.id); });
   art.append(play);
 
   card.append(art, el('div', 'card-name', g.name));
   card.addEventListener('click', () => select(g.id));
   card.addEventListener('dblclick', () => launch(g.id));
+  card.addEventListener('contextmenu', (e) => { e.preventDefault(); select(g.id); openCardMenu(g, e); });
   return card;
 }
 
@@ -197,10 +206,12 @@ function renderGrid() {
   const empty = $('#empty');
   empty.hidden = state.list.length > 0;
   if (!state.list.length) {
-    empty.textContent = state.query
-      ? `No games match “${state.query}”.`
-      : state.filter === 'favorites' ? 'No favorites yet. Select a game and press ☆.'
-      : 'No games found yet. Add any .exe or shortcut with “+ Add a game”.';
+    const clearSearch = () => { $('#search').value = ''; state.query = ''; render(); $('#search').focus(); };
+    UI.emptyState(empty, state.query
+      ? { icon: 'search', title: 'No matches', text: `Nothing in your library matches “${state.query}”.`, action: { label: 'Clear search', icon: 'x', onClick: clearSearch } }
+      : state.filter === 'favorites'
+        ? { icon: 'star', title: 'No favorites yet', text: 'Right-click a game, or select it and press the star, to pin it here.', action: { label: 'Browse all games', icon: 'grid', onClick: () => { state.filter = 'all'; render(); } } }
+        : { icon: 'gamepad', title: 'Your library is empty', text: 'Steam and Epic games show up automatically. Add anything else — an .exe or a shortcut — by hand.', action: { label: 'Add a game', icon: 'plus', kind: 'primary', onClick: () => openModal(null) } });
   }
 }
 
@@ -213,11 +224,13 @@ async function renderHero() {
   for (const b of ['#playBtn', '#favBtn', '#folderBtn', '#moreBtn']) $(b).disabled = disabled;
   $('#moreMenu').hidden = true;
 
+  $('#hero').classList.toggle('no-game', !g);
   if (!g) {
-    title.textContent = state.games.length ? '' : 'Welcome to Launchpad';
+    title.textContent = !state.games.length ? 'Welcome to Launchpad' : state.filter === 'favorites' ? 'Favorites' : 'Library';
+    title.hidden = false;
     logo.hidden = true;
     meta.replaceChildren();
-    bg.style.backgroundImage = 'radial-gradient(circle at 30% 20%, #26305a, #0b0d12 70%)';
+    bg.style.backgroundImage = 'radial-gradient(120% 90% at 20% 0%, #23252b, #121316 70%)';
     bg.classList.remove('blurred');
     return;
   }
@@ -235,14 +248,16 @@ async function renderHero() {
   const modsFor = (state.mods || []).filter((m) => m.gameId === g.id);
   if (modsFor.length) {
     const installed = modsFor.filter((m) => m.installedVersion).length;
-    const b = el('button', 'pill mods', `🧩 ${modsFor.length} mod${modsFor.length > 1 ? 's' : ''}${installed ? ` · ${installed} installed` : ''}`);
+    const b = el('button', 'pill mods');
+    b.append(icon('puzzle', 13), el('span', null, `${modsFor.length} mod${modsFor.length > 1 ? 's' : ''}${installed ? ` · ${installed} installed` : ''}`));
     b.addEventListener('click', () => showModsFor(g.id));
     pills.push(b);
   }
   meta.replaceChildren(...pills);
 
   const fav = state.favorites.has(g.id);
-  $('#favBtn').textContent = fav ? '★' : '☆';
+  $('#favBtn').replaceChildren(icon(fav ? 'star-filled' : 'star', 18));
+  $('#favBtn').dataset.tip = fav ? 'Remove from favorites' : 'Add to favorites';
   $('#favBtn').classList.toggle('on', fav);
   $('#folderBtn').disabled = g.source === 'custom' && g.missing;
 
@@ -308,24 +323,31 @@ function buildMenu() {
   const menu = $('#moreMenu');
   const items = [];
   if (g.source === 'steam') {
-    items.push(['Open in Steam', () => lp.openSteam(g.id, 'library')]);
-    items.push(['Store page', () => lp.openSteam(g.id, 'store')]);
+    items.push(['Open in Steam', () => lp.openSteam(g.id, 'library'), null, 'external-link']);
+    items.push(['Store page', () => lp.openSteam(g.id, 'store'), null, 'external-link']);
   }
-  if (g.source === 'custom') items.push(['Edit…', () => openModal(g)]);
-  items.push(['Mods for this game', () => showModsFor(g.id)]);
+  if (g.source === 'custom') items.push(['Edit…', () => openModal(g), null, 'edit']);
+  items.push(['Mods for this game', () => showModsFor(g.id), null, 'puzzle']);
   if (g.source === 'custom') {
-    items.push(['Remove from Launchpad', async () => {
-      if (!confirm(`Remove “${g.name}” from Launchpad? (The game itself is not deleted.)`)) return;
-      await lp.removeCustom(g.id);
-      await load();
-    }, 'danger']);
+    items.push(['Remove from Launchpad', () => removeGame(g), 'danger', 'trash']);
   }
-  menu.replaceChildren(...items.map(([label, fn, cls]) => {
-    const b = el('button', cls, label);
-    b.type = 'button';
+  menu.replaceChildren(...items.map(([label, fn, cls, ico]) => {
+    const b = UI.menuItem({ label, icon: ico, danger: cls === 'danger' });
     b.addEventListener('click', () => { menu.hidden = true; fn(); });
     return b;
   }));
+}
+
+async function removeGame(g) {
+  const ok = await confirmDialog({
+    title: `Remove ${g.name}?`,
+    message: 'It will disappear from Launchpad. The game itself and its files are not deleted.',
+    confirmLabel: 'Remove',
+    danger: true,
+  });
+  if (!ok) return;
+  await lp.removeCustom(g.id);
+  await load();
 }
 
 // ---------- mods ----------
@@ -377,7 +399,7 @@ function renderMods() {
   sub.replaceChildren(document.createTextNode('From '));
   const a = el('a', null, repoUrl.replace('https://github.com/', ''));
   a.href = '#';
-  a.style.color = 'var(--accent)';
+  a.className = 'link';
   a.addEventListener('click', (e) => { e.preventDefault(); lp.openUrl(repoUrl); });
   sub.append(a);
 
@@ -390,14 +412,16 @@ function renderMods() {
     .filter((m) => modMatchesQuery(m, q))
     .sort((x, y) => (!!y.gameId - !!x.gameId) || x.gameName.localeCompare(y.gameName) || x.name.localeCompare(y.name));
 
-  $('#modsGrid').replaceChildren(...list.map(makeModCard));
+  const skeleton = state.modsLoading && !state.mods;
+  $('#modsGrid').replaceChildren(...(skeleton ? modSkeletonCards() : list.map(makeModCard)));
   const empty = $('#modsEmpty');
-  empty.hidden = list.length > 0;
-  if (state.modsLoading && !state.mods) empty.textContent = 'Loading mods from GitHub…';
-  else if (state.modsError) empty.textContent = `Couldn’t load mods: ${state.modsError}`;
-  else if (!state.mods?.length) empty.textContent = 'No mods in the repo yet. Add a folder with a mod.json to it and hit Refresh.';
-  else if (state.modGame && !q) empty.textContent = 'No mods for this game yet.';
-  else empty.textContent = 'No mods match your search.';
+  empty.hidden = list.length > 0 || skeleton;
+  if (empty.hidden) return;
+  const refresh = { label: 'Try again', icon: 'refresh', onClick: () => loadMods(true) };
+  if (state.modsError) UI.emptyState(empty, { icon: 'alert', tone: 'error', title: 'Couldn’t load mods', text: state.modsError, action: refresh });
+  else if (!state.mods?.length) UI.emptyState(empty, { icon: 'puzzle', title: 'No mods yet', text: 'Add a folder with a mod.json to the mods repo, then refresh.', action: { ...refresh, label: 'Refresh' } });
+  else if (state.modGame && !q) UI.emptyState(empty, { icon: 'puzzle', title: 'No mods for this game yet', text: 'Mods for other games are one click away.', action: { label: 'Show all mods', icon: 'grid', onClick: () => { state.modGame = ''; renderMods(); } } });
+  else UI.emptyState(empty, { icon: 'search', title: 'No matches', text: 'No mods match your search.', action: { label: 'Clear search', icon: 'x', onClick: () => { $('#modSearch').value = ''; state.modQuery = ''; renderMods(); } } });
 }
 
 function makeModCard(m) {
@@ -445,7 +469,7 @@ function makeModCard(m) {
   for (const t of m.tags || []) meta.append(el('span', null, `#${t}`));
   if (m.needsBepInEx) {
     meta.append(m.bepinexReady
-      ? el('span', 'ok', 'BepInEx ✓ ready')
+      ? el('span', 'ok', 'BepInEx ready')
       : el('span', 'req', game ? 'Needs BepInEx: sets up automatically' : 'Needs BepInEx'));
   }
   if (m.requires && !/^\s*bepinex[\s\d.x]*$/i.test(m.requires)) meta.append(el('span', 'req', `Requires: ${m.requires}`));
@@ -457,7 +481,11 @@ function makeModCard(m) {
   const actions = el('div', 'mod-actions');
   const busy = state.busyMods.has(m.id);
   const btn = (label, cls, fn, disabled) => {
-    const b = el('button', `btn ${cls}`, label);
+    const b = el('button', `btn ${cls}`);
+    const ico = { install: 'download', 'ghost danger': 'trash' }[cls] || (/Website|View files/.test(label) ? 'external-link' : null);
+    if (busy && /…$/.test(label)) b.append(el('span', 'spinner'));
+    else if (ico) b.append(icon(ico, 15));
+    b.append(el('span', null, label));
     b.disabled = !!disabled || busy;
     b.addEventListener('click', fn);
     actions.append(b);
@@ -477,7 +505,12 @@ function makeModCard(m) {
 }
 
 async function modAction(m, kind) {
-  if (kind === 'uninstall' && !confirm(`Uninstall “${m.name}” from ${m.gameName}?`)) return;
+  if (kind === 'uninstall' && !(await confirmDialog({
+    title: `Uninstall ${m.name}?`,
+    message: `Its files will be removed from ${m.gameName}. You can reinstall it any time.`,
+    confirmLabel: 'Uninstall',
+    danger: true,
+  }))) return;
   state.busyMods.add(m.id);
   renderMods();
   const r = kind === 'install' ? await lp.installMod(m.id) : await lp.uninstallMod(m.id);
