@@ -8,20 +8,22 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header id="titlebar"><span class="brand-dot"></span>Launchpad</header>
+  <header id="titlebar"><span class="brand-mark" data-icon="logo" data-size="14"></span><span class="brand-name">Launchpad</span></header>
 
   <div id="app">
     <aside id="sidebar">
       <nav id="nav">
-        <button class="nav-item active" data-filter="all"><span>All games</span><b data-count="all"></b></button>
-        <button class="nav-item" data-filter="favorites"><span>Favorites</span><b data-count="favorites"></b></button>
-        <button class="nav-item" data-filter="mods"><span>Mods</span><b data-count="mods"></b></button>
+        <div class="nav-sep">Library</div>
+        <button class="nav-item active" data-filter="all"><span class="nav-ico" data-icon="grid" data-size="18"></span><span>All games</span><b data-count="all"></b></button>
+        <button class="nav-item" data-filter="favorites"><span class="nav-ico" data-icon="star" data-size="18"></span><span>Favorites</span><b data-count="favorites"></b></button>
+        <div class="nav-sep">Extend</div>
+        <button class="nav-item" data-filter="mods"><span class="nav-ico" data-icon="puzzle" data-size="18"></span><span>Mods</span><b data-count="mods"></b></button>
       </nav>
 
       <div class="sidebar-bottom">
-        <button id="addGame" class="btn primary wide">+ Add a game</button>
-        <button id="refresh" class="btn ghost wide">Rescan library</button>
-        <label class="check"><input type="checkbox" id="minimizeOnLaunch" /> Minimize when launching</label>
+        <button id="addGame" class="btn secondary wide"><span data-icon="plus"></span><span>Add a game</span></button>
+        <button id="refresh" class="btn ghost wide"><span data-icon="refresh"></span><span>Rescan library</span></button>
+        <label class="check"><input type="checkbox" id="minimizeOnLaunch" /><span class="switch" aria-hidden="true"></span><span>Minimize on launch</span></label>
       </div>
     </aside>
 
@@ -34,11 +36,11 @@
           <h1 id="heroTitle"></h1>
           <div id="heroMeta"></div>
           <div id="heroActions">
-            <button id="playBtn" class="btn play">▶ Play</button>
-            <button id="favBtn" class="btn icon" title="Favorite">☆</button>
-            <button id="folderBtn" class="btn icon" title="Open install folder">📁</button>
+            <button id="playBtn" class="btn play"><span data-icon="play" data-size="18"></span><span>Play</span></button>
+            <button id="favBtn" class="btn icon" data-tip="Favorite" aria-label="Favorite"><span data-icon="star" data-size="18"></span></button>
+            <button id="folderBtn" class="btn icon" data-tip="Open install folder" aria-label="Open install folder"><span data-icon="folder" data-size="18"></span></button>
             <div class="menu-wrap">
-              <button id="moreBtn" class="btn icon" title="More">⋯</button>
+              <button id="moreBtn" class="btn icon" data-tip="More options" aria-label="More options"><span data-icon="more" data-size="18"></span></button>
               <div id="moreMenu" class="menu" hidden></div>
             </div>
           </div>
@@ -46,17 +48,26 @@
       </section>
 
       <div id="toolbar">
-        <input id="search" type="search" placeholder="Search your games…" autocomplete="off" spellcheck="false" />
-        <select id="sort">
+        <div class="search-field">
+          <span class="search-ico" data-icon="search"></span>
+          <input id="search" type="search" placeholder="Search your games" autocomplete="off" spellcheck="false" />
+          <kbd class="search-kbd">/</kbd>
+        </div>
+        <select id="sort" title="Sort by" aria-label="Sort by" data-lead-icon="sort">
           <option value="recent">Recently played</option>
           <option value="name">Name</option>
           <option value="size">Size on disk</option>
         </select>
         <span id="count"></span>
+        <div id="gridSize" class="segmented" role="radiogroup" aria-label="Cover size">
+          <button type="button" data-size="small" role="radio" data-tip="Small covers" aria-label="Small covers"><span data-icon="size-s"></span></button>
+          <button type="button" data-size="medium" role="radio" data-tip="Medium covers" aria-label="Medium covers"><span data-icon="size-m"></span></button>
+          <button type="button" data-size="large" role="radio" data-tip="Large covers" aria-label="Large covers"><span data-icon="size-l"></span></button>
+        </div>
       </div>
 
       <div id="gridWrap">
-        <div id="grid"></div>
+        <div id="grid" data-size="medium"></div>
         <div id="empty" hidden></div>
       </div>
 
@@ -67,9 +78,12 @@
             <p id="modsSub"></p>
           </div>
           <div class="mods-tools">
-            <input id="modSearch" type="search" placeholder="Search mods…" autocomplete="off" spellcheck="false" />
-            <select id="modGame"><option value="">All games</option></select>
-            <button id="modsRefresh" class="btn ghost">Refresh</button>
+            <div class="search-field">
+              <span class="search-ico" data-icon="search"></span>
+              <input id="modSearch" type="search" placeholder="Search mods" autocomplete="off" spellcheck="false" />
+            </div>
+            <select id="modGame" title="Filter by game" aria-label="Filter by game" data-lead-icon="gamepad"><option value="">All games</option></select>
+            <button id="modsRefresh" class="btn secondary" data-tip="Reload the mod list from GitHub"><span data-icon="refresh"></span><span>Refresh</span></button>
           </div>
         </div>
         <div id="modsWrap">
@@ -82,26 +96,32 @@
 
   <div id="modalBack" hidden>
     <form id="modal">
-      <h2 id="modalTitle">Add a game</h2>
+      <div class="modal-head">
+        <h2 id="modalTitle">Add a game</h2>
+        <button type="button" id="closeModal" class="btn icon subtle" aria-label="Close"><span data-icon="x"></span></button>
+      </div>
       <div class="modal-body">
-        <div id="coverPreview" title="Click to choose cover art"><span>Choose cover<br /><small>600×900 looks best</small></span></div>
+        <div id="coverPreview" tabindex="0" role="button" aria-label="Choose cover art"><span><i data-icon="image" data-size="22"></i>Choose cover<small>600 × 900 looks best</small></span></div>
         <div class="fields">
           <label>Name<input id="fName" required /></label>
           <label>Program or shortcut
-            <div class="row"><input id="fPath" required readonly /><button type="button" id="browsePath" class="btn ghost">Browse</button></div>
+            <div class="row"><input id="fPath" required readonly /><button type="button" id="browsePath" class="btn secondary">Browse…</button></div>
           </label>
-          <label>Launch options <small>(optional)</small><input id="fArgs" placeholder="-windowed -novid" /></label>
-          <button type="button" id="clearCover" class="btn ghost small">Remove cover art</button>
+          <label><span>Launch options <small>Optional</small></span><input id="fArgs" placeholder="-windowed -novid" /></label>
+          <button type="button" id="clearCover" class="btn ghost small"><span data-icon="trash" data-size="14"></span><span>Remove cover art</span></button>
         </div>
       </div>
       <div class="modal-actions">
-        <button type="button" id="cancelModal" class="btn ghost">Cancel</button>
+        <button type="button" id="cancelModal" class="btn secondary">Cancel</button>
         <button type="submit" class="btn primary">Save</button>
       </div>
     </form>
   </div>
 
-  <div id="toast"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="icons.js"></script>
+  <script src="ui.js"></script>
+  <script src="app-ui.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

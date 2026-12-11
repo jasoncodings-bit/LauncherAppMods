@@ -571,11 +571,11 @@ function createWindow() {
     minWidth: 920,
     minHeight: 600,
     show: false,
-    backgroundColor: '#0b0d12',
+    backgroundColor: '#111214',
     title: 'Launchpad',
     icon: path.join(__dirname, 'build', 'icon.ico'),
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#0b0d12', symbolColor: '#c9d1e0', height: 38 },
+    titleBarOverlay: { color: '#111214', symbolColor: '#a8a9b0', height: 36 },
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
