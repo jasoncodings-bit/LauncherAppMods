@@ -308,9 +308,10 @@ function decorateMods() {
 
 async function fetchMods() {
   const repo = loadData().settings.modRepo || DEFAULT_MOD_REPO;
-  const info = await ghJson(`https://api.github.com/repos/${repo}`);
-  const branch = info.default_branch;
-  const tree = await ghJson(`https://api.github.com/repos/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
+  // "HEAD" is the repo's default branch, so one API call is enough (unauthenticated GitHub allows 60/hour).
+  // File contents come from raw.githubusercontent.com, which isn't API rate-limited.
+  const branch = 'HEAD';
+  const tree = await ghJson(`https://api.github.com/repos/${repo}/git/trees/HEAD?recursive=1`);
   const blobs = tree.tree.filter((t) => t.type === 'blob').map((t) => t.path);
   const raw = (p) => `https://raw.githubusercontent.com/${repo}/${encodeURIComponent(branch)}/${p.split('/').map(encodeURIComponent).join('/')}`;
   const manifests = blobs.filter((p) => path.posix.basename(p).toLowerCase() === 'mod.json');
