@@ -4,6 +4,13 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { execSync, spawn } = require('child_process');
 const { pathToFileURL } = require('url');
+// [perf] logging + crash safety, lpimg:// image cache, icon cache, library cache (see lib/)
+const log = require('./lib/log');
+log.installCrashHandlers();
+const imageCache = require('./lib/image-cache'); // registers the lpimg scheme (must be before ready)
+const iconCache = require('./lib/icon-cache');
+const libraryCache = require('./lib/library-cache');
+// [/perf]
 
 let win;
 let library = new Map();
@@ -13,25 +20,29 @@ const dataFile = () => path.join(app.getPath('userData'), 'launcher-data.json');
 const DEFAULTS = { custom: [], favorites: [], hidden: [], played: {}, mods: {}, settings: { minimizeOnLaunch: true } };
 const DEFAULT_MOD_REPO = 'jasoncodings-bit/LauncherAppMods';
 
+// [perf] atomic writes + .bak recovery + no lost updates (lib/store.js). Same loadData()/saveData(d) API.
+const store = require('./lib/store').create(
+  dataFile,
+  (d) => ({ ...DEFAULTS, ...d, settings: { ...DEFAULTS.settings, ...(d.settings || {}) } }),
+  () => structuredClone(DEFAULTS)
+);
 function loadData() {
-  try {
-    const d = JSON.parse(fs.readFileSync(dataFile(), 'utf8'));
-    return { ...DEFAULTS, ...d, settings: { ...DEFAULTS.settings, ...(d.settings || {}) } };
-  } catch {
-    return structuredClone(DEFAULTS);
-  }
+  return store.load();
 }
 function saveData(d) {
-  fs.mkdirSync(path.dirname(dataFile()), { recursive: true });
-  fs.writeFileSync(dataFile(), JSON.stringify(d, null, 2));
+  store.save(d);
 }
+// [/perf]
 
 const fileUrl = (p) => pathToFileURL(p).href;
 const exists = (p) => { try { return fs.existsSync(p); } catch { return false; } };
 
 async function iconFor(p) {
-  try { return (await app.getFileIcon(p, { size: 'large' })).toDataURL(); } catch { return null; }
+  return iconCache.iconFor(p); // [perf] cached by path + mtime (lib/icon-cache.js)
 }
+// [perf] async fs helpers for the scanners
+const fsp = fs.promises;
+const existsAsync = (p) => fsp.access(p).then(() => true, () => false);
 
 // ---------- Steam ----------
 function parseVdf(text) {
@@ -56,15 +67,37 @@ function parseVdf(text) {
   return root;
 }
 
+// [perf] getSteamPath() stays synchronous for callers, but the registry is read once, asynchronously
+// by getSteamPathAsync() on the first scan. The sync execSync path only runs if called before that resolves.
+let steamPathCache; // undefined = not resolved yet
 function getSteamPath() {
+  if (steamPathCache !== undefined) return steamPathCache;
   try {
     const out = execSync('reg query "HKCU\\Software\\Valve\\Steam" /v SteamPath', { encoding: 'utf8', windowsHide: true });
     const m = out.match(/SteamPath\s+REG_SZ\s+(.+)/);
-    if (m && exists(m[1].trim())) return path.normalize(m[1].trim());
+    if (m && exists(m[1].trim())) return (steamPathCache = path.normalize(m[1].trim()));
   } catch {}
-  for (const p of ['C:\\Program Files (x86)\\Steam', 'C:\\Program Files\\Steam']) if (exists(p)) return p;
+  for (const p of ['C:\\Program Files (x86)\\Steam', 'C:\\Program Files\\Steam']) if (exists(p)) return (steamPathCache = p);
   return null;
 }
+let steamPathPromise = null;
+function getSteamPathAsync() {
+  if (steamPathCache) return Promise.resolve(steamPathCache);
+  steamPathPromise ||= new Promise((resolve) => {
+    require('child_process').execFile('reg', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'SteamPath'], { windowsHide: true }, (_err, out) => resolve(String(out || '')));
+  }).then(async (out) => {
+    const m = out.match(/SteamPath\s+REG_SZ\s+(.+)/);
+    if (m && (await existsAsync(m[1].trim()))) return path.normalize(m[1].trim());
+    for (const p of ['C:\\Program Files (x86)\\Steam', 'C:\\Program Files\\Steam']) if (await existsAsync(p)) return p;
+    return null;
+  }).then((p) => {
+    steamPathPromise = null; // not found: look again next scan
+    if (p) steamPathCache = p;
+    return p;
+  });
+  return steamPathPromise;
+}
+// [/perf]
 
 const STEAM_ART = {
   'library_600x900.jpg': 'cover',
@@ -73,22 +106,25 @@ const STEAM_ART = {
   'header.jpg': 'header',
 };
 
-function findSteamArt(cacheDir, appid) {
+// [perf] async: reads one directory listing per game instead of sync recursive walks
+async function findSteamArt(cacheDir, appid, flatNames) {
   const found = {};
-  const walk = (dir, depth) => {
+  const walk = async (dir, depth) => {
     let entries;
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    try { entries = await fsp.readdir(dir, { withFileTypes: true }); } catch { return; }
+    const subdirs = [];
     for (const e of entries) {
       const full = path.join(dir, e.name);
-      if (e.isDirectory() && depth < 2) walk(full, depth + 1);
+      if (e.isDirectory() && depth < 2) subdirs.push(full);
       else if (e.isFile() && STEAM_ART[e.name] && !found[STEAM_ART[e.name]]) found[STEAM_ART[e.name]] = full;
     }
+    for (const d of subdirs) await walk(d, depth + 1); // files at this level win, as before
   };
-  walk(path.join(cacheDir, String(appid)), 0);
-  // older Steam clients store art flat: <appid>_library_600x900.jpg
+  await walk(path.join(cacheDir, String(appid)), 0);
+  // older Steam clients store art flat: <appid>_library_600x900.jpg (flatNames = one readdir of cacheDir)
   for (const [file, k] of Object.entries(STEAM_ART)) {
-    const flat = path.join(cacheDir, `${appid}_${file}`);
-    if (!found[k] && exists(flat)) found[k] = flat;
+    const name = `${appid}_${file}`;
+    if (!found[k] && flatNames && flatNames.has(name)) found[k] = path.join(cacheDir, name);
   }
   for (const k of Object.keys(found)) found[k] = fileUrl(found[k]);
   return found;
@@ -96,32 +132,32 @@ function findSteamArt(cacheDir, appid) {
 
 const STEAM_SKIP = /redistributable|steamworks common|proton|steam linux runtime|steamvr performance test/i;
 
-function scanSteam() {
-  const steam = getSteamPath();
+async function scanSteam() {
+  const steam = await getSteamPathAsync();
   if (!steam) return [];
   const libs = new Set([steam]);
   try {
-    const vdf = parseVdf(fs.readFileSync(path.join(steam, 'steamapps', 'libraryfolders.vdf'), 'utf8'));
+    const vdf = parseVdf(await fsp.readFile(path.join(steam, 'steamapps', 'libraryfolders.vdf'), 'utf8'));
     const folders = vdf.libraryfolders || vdf.LibraryFolders || {};
     for (const v of Object.values(folders)) {
       const p = typeof v === 'string' ? v : v && v.path;
-      if (p && exists(p)) libs.add(path.normalize(p));
+      if (p && (await existsAsync(p))) libs.add(path.normalize(p));
     }
   } catch {}
 
   const cacheDir = path.join(steam, 'appcache', 'librarycache');
-  const games = new Map();
-  for (const lib of libs) {
+  const flatNames = new Set(await fsp.readdir(cacheDir).catch(() => []));
+  const perLib = await Promise.all([...libs].map(async (lib) => {
     const appsDir = path.join(lib, 'steamapps');
     let files = [];
-    try { files = fs.readdirSync(appsDir).filter((f) => /^appmanifest_\d+\.acf$/.test(f)); } catch {}
-    for (const f of files) {
+    try { files = (await fsp.readdir(appsDir)).filter((f) => /^appmanifest_\d+\.acf$/.test(f)); } catch {}
+    return Promise.all(files.map(async (f) => {
       try {
-        const st = parseVdf(fs.readFileSync(path.join(appsDir, f), 'utf8')).AppState;
-        if (!st || !st.appid || !st.name) continue;
-        if (STEAM_SKIP.test(st.name)) continue;
-        if ((Number(st.StateFlags) & 4) === 0) continue; // not fully installed
-        games.set(st.appid, {
+        const st = parseVdf(await fsp.readFile(path.join(appsDir, f), 'utf8')).AppState;
+        if (!st || !st.appid || !st.name) return null;
+        if (STEAM_SKIP.test(st.name)) return null;
+        if ((Number(st.StateFlags) & 4) === 0) return null; // not fully installed
+        return {
           id: `steam:${st.appid}`,
           source: 'steam',
           appid: st.appid,
@@ -129,11 +165,16 @@ function scanSteam() {
           installDir: path.join(appsDir, 'common', st.installdir || ''),
           size: Number(st.SizeOnDisk) || 0,
           lastPlayed: (Number(st.LastPlayed) || 0) * 1000,
-          art: findSteamArt(cacheDir, st.appid),
-        });
-      } catch {}
-    }
-  }
+          art: await findSteamArt(cacheDir, st.appid, flatNames),
+        };
+      } catch (e) {
+        log.warn(`skipping Steam manifest ${f}:`, e.message);
+        return null;
+      }
+    }));
+  }));
+  const games = new Map();
+  for (const list of perLib) for (const g of list) if (g) games.set(g.appid, g); // later libraries win, as before
   return [...games.values()];
 }
 
@@ -141,17 +182,17 @@ function scanSteam() {
 async function scanEpic() {
   const dir = 'C:\\ProgramData\\Epic\\EpicGamesLauncher\\Data\\Manifests';
   let files;
-  try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.item')); } catch { return []; }
-  const out = [];
-  for (const f of files) {
+  try { files = (await fsp.readdir(dir)).filter((f) => f.endsWith('.item')); } catch { return []; }
+  const out = await Promise.all(files.map(async (f) => {
     try {
-      const m = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-      if (m.bIsIncompleteInstall) continue;
-      if (Array.isArray(m.AppCategories) && !m.AppCategories.includes('games')) continue;
-      if (m.MainGameAppName && m.MainGameAppName !== m.AppName) continue; // DLC
+      const m = JSON.parse((await fsp.readFile(path.join(dir, f), 'utf8')).replace(/^\uFEFF/, ''));
+      if (m.bIsIncompleteInstall) return null;
+      if (Array.isArray(m.AppCategories) && !m.AppCategories.includes('games')) return null;
+      if (m.MainGameAppName && m.MainGameAppName !== m.AppName) return null; // DLC
+      if (!m.AppName || !m.DisplayName) return null;
       const exe = m.LaunchExecutable ? path.join(m.InstallLocation, m.LaunchExecutable) : null;
       const ref = encodeURIComponent(`${m.CatalogNamespace}:${m.CatalogItemId}:${m.AppName}`);
-      out.push({
+      return {
         id: `epic:${m.AppName}`,
         source: 'epic',
         name: m.DisplayName,
@@ -159,37 +200,50 @@ async function scanEpic() {
         size: Number(m.InstallSize) || 0,
         lastPlayed: 0,
         launchUrl: `com.epicgames.launcher://apps/${ref}?action=launch&silent=true`,
-        icon: exe && exists(exe) ? await iconFor(exe) : null,
+        icon: exe ? await iconFor(exe) : null, // iconFor returns null for missing files
         art: {},
-      });
-    } catch {}
-  }
-  return out;
+      };
+    } catch (e) {
+      log.warn(`skipping Epic manifest ${f}:`, e.message);
+      return null;
+    }
+  }));
+  return out.filter(Boolean);
 }
 
 // ---------- Custom (any exe / shortcut) ----------
 async function scanCustom(data) {
   return Promise.all(
-    data.custom.map(async (c) => ({
-      id: c.id,
-      source: 'custom',
-      name: c.name,
-      exePath: c.path,
-      args: c.args || '',
-      coverPath: c.cover || '',
-      installDir: path.dirname(c.path),
-      size: 0,
-      lastPlayed: 0,
-      missing: !exists(c.path),
-      icon: exists(c.path) ? await iconFor(c.path) : null,
-      art: c.cover && exists(c.cover) ? { cover: fileUrl(c.cover) } : {},
-    }))
+    data.custom.map(async (c) => {
+      const [present, coverOk] = await Promise.all([existsAsync(c.path), c.cover ? existsAsync(c.cover) : false]);
+      return {
+        id: c.id,
+        source: 'custom',
+        name: c.name,
+        exePath: c.path,
+        args: c.args || '',
+        coverPath: c.cover || '',
+        installDir: path.dirname(c.path),
+        size: 0,
+        lastPlayed: 0,
+        missing: !present,
+        icon: present ? await iconFor(c.path) : null,
+        art: coverOk ? { cover: fileUrl(c.cover) } : {},
+      };
+    })
   );
 }
 
 async function scanAll() {
   const data = loadData();
-  const games = [...scanSteam(), ...(await scanEpic()), ...(await scanCustom(data))];
+  // [perf] scanners run in parallel; a scanner that throws is logged and its last known games are kept
+  const lastKnown = (src) => [...library.values()].filter((g) => g.source === src);
+  const parts = await Promise.all([
+    log.safe('Steam scan', scanSteam, lastKnown('steam')),
+    log.safe('Epic scan', scanEpic, lastKnown('epic')),
+    log.safe('custom scan', () => scanCustom(data), lastKnown('custom')),
+  ]);
+  const games = parts.flat().filter((g) => g && g.id && g.name);
   for (const g of games) {
     const p = data.played[g.id];
     if (p && p > (g.lastPlayed || 0)) g.lastPlayed = p;
@@ -200,7 +254,7 @@ async function scanAll() {
     favorites: data.favorites,
     hidden: data.hidden,
     settings: data.settings,
-    steamFound: !!getSteamPath(),
+    steamFound: !!(await getSteamPathAsync()), // [perf] no second blocking reg query
   };
 }
 
@@ -502,7 +556,17 @@ ipcMain.handle('openUrl', (_e, url) => {
 });
 
 // ---------- IPC ----------
-ipcMain.handle('getLibrary', () => scanAll());
+ipcMain.handle('getLibrary', () => libraryCache.scan()); // [perf] was scanAll(); shares the in-flight scan + updates the cache
+// [perf] instant startup: getCachedLibrary IPC + background scan pushed as 'libraryUpdated' (lib/library-cache.js)
+libraryCache.init({
+  scanAll,
+  loadData,
+  dataVersion: () => store.version,
+  onCached: (games) => { if (!library.size) library = new Map(games.map((g) => [g.id, g])); }, // launch works before the scan ends
+});
+app.whenReady().then(() => imageCache.register()); // lpimg:// handler (lib/image-cache.js)
+iconCache.warm();
+// [/perf]
 ipcMain.handle('launch', (_e, id) => launch(id));
 
 ipcMain.handle('toggleList', (_e, list, id) => {

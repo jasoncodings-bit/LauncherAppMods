@@ -14,4 +14,13 @@ contextBridge.exposeInMainWorld('api', {
   installMod: (id) => ipcRenderer.invoke('installMod', id),
   uninstallMod: (id) => ipcRenderer.invoke('uninstallMod', id),
   openUrl: (url) => ipcRenderer.invoke('openUrl', url),
+  // [perf] instant startup + error forwarding
+  getCachedLibrary: () => ipcRenderer.invoke('getCachedLibrary'),
+  onLibraryUpdated: (cb) => {
+    const fn = (_e, lib) => cb(lib);
+    ipcRenderer.on('libraryUpdated', fn);
+    return () => ipcRenderer.removeListener('libraryUpdated', fn);
+  },
+  logError: (info) => ipcRenderer.send('logError', info),
+  // [/perf]
 });

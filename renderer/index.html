@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; img-src 'self' file: data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+        content="default-src 'self'; img-src 'self' file: data: https: lpimg:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
   <title>Launchpad</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -102,6 +102,7 @@
   </div>
 
   <div id="toast"></div>
+  <script src="perf.js"></script><!-- [perf] helpers: lpImg, lpReconcile, error forwarding -->
   <script src="renderer.js"></script>
 </body>
 </html>
