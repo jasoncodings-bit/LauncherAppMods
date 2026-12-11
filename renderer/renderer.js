@@ -98,6 +98,7 @@ async function load(keepSelection = true) {
   if (!keepSelection) state.selectedId = null;
   if (!lib.steamFound) toast('Steam wasn’t found. You can still add games manually.');
   render();
+  window.couch?.libraryLoaded(lib);
 }
 
 function matches(g, filter) {
@@ -119,6 +120,7 @@ const current = () => state.games.find((g) => g.id === state.selectedId);
 
 // ---------- rendering ----------
 function render() {
+  window.couch?.refresh();
   for (const f of ['all', 'favorites']) {
     const n = state.games.filter((g) => matches(g, f)).length;
     document.querySelector(`[data-count="${f}"]`).textContent = n || '';
@@ -618,38 +620,21 @@ document.addEventListener('keydown', (e) => {
   else if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey && e.key !== ' ') { $('#search').focus(); }
 });
 
-// Xbox-style layout: 0=A 3=Y 4=LB 5=RB 12-15=D-pad
-const pad = { held: {}, nextRepeat: {} };
-function pollGamepad(t) {
-  const gp = [...navigator.getGamepads()].find(Boolean);
-  if (gp && $('#modalBack').hidden && document.hasFocus()) {
-    const modsMode = state.filter === 'mods';
-    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
-    const input = {
-      left: gp.buttons[14]?.pressed || ax < -0.5,
-      right: gp.buttons[15]?.pressed || ax > 0.5,
-      up: gp.buttons[12]?.pressed || ay < -0.5,
-      down: gp.buttons[13]?.pressed || ay > 0.5,
-      a: gp.buttons[0]?.pressed,
-      y: gp.buttons[3]?.pressed,
-      lb: gp.buttons[4]?.pressed,
-      rb: gp.buttons[5]?.pressed,
-    };
-    const actions = {
-      left: () => move(-1, 0), right: () => move(1, 0), up: () => move(0, -1), down: () => move(0, 1),
-      a: () => state.selectedId && launch(state.selectedId), y: toggleFavorite,
-      lb: () => cycleFilter(-1), rb: () => cycleFilter(1),
-    };
-    const repeats = new Set(['left', 'right', 'up', 'down']);
-    for (const [k, down] of Object.entries(input)) {
-      const allowed = !modsMode || k === 'lb' || k === 'rb';
-      if (down && !pad.held[k] && allowed) { actions[k](); pad.nextRepeat[k] = t + 380; }
-      else if (down && allowed && repeats.has(k) && t >= pad.nextRepeat[k]) { actions[k](); pad.nextRepeat[k] = t + 110; }
-      pad.held[k] = down;
-    }
-  }
-  requestAnimationFrame(pollGamepad);
+// Controller input comes from the shared poller in gamepad.js ('library' is its base context).
+// D-pad/stick move, A plays, Y favorites, LB/RB switch views (only LB/RB while in Mods).
+function pollGamepad() {
+  const gp = window.gamepad;
+  if (!gp) return;
+  const ok = (fn, inMods = false) => () => { if ($('#modalBack').hidden && (inMods || state.filter !== 'mods')) fn(); };
+  gp.on('left', ok(() => move(-1, 0)));
+  gp.on('right', ok(() => move(1, 0)));
+  gp.on('up', ok(() => move(0, -1)));
+  gp.on('down', ok(() => move(0, 1)));
+  gp.on('confirm', ok(() => state.selectedId && launch(state.selectedId)));
+  gp.on('favorite', ok(toggleFavorite));
+  gp.on('tab-left', ok(() => cycleFilter(-1), true));
+  gp.on('tab-right', ok(() => cycleFilter(1), true));
 }
-requestAnimationFrame(pollGamepad);
+pollGamepad();
 
 load().then(() => loadMods());

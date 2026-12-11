@@ -14,4 +14,6 @@ contextBridge.exposeInMainWorld('api', {
   installMod: (id) => ipcRenderer.invoke('installMod', id),
   uninstallMod: (id) => ipcRenderer.invoke('uninstallMod', id),
   openUrl: (url) => ipcRenderer.invoke('openUrl', url),
+  setFullscreen: (on) => ipcRenderer.invoke('setFullscreen', on),
+  onCouchToggle: (fn) => ipcRenderer.on('couch:toggle', () => fn()),
 });

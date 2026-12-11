@@ -585,7 +585,21 @@ function createWindow() {
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => win.show());
+  // Couch mode: F11 toggles it. Handled here so the default menu's fullscreen accelerator doesn't take it.
+  win.webContents.on('before-input-event', (e, input) => {
+    if (input.type === 'keyDown' && input.key === 'F11' && !input.isAutoRepeat && !input.alt && !input.control) {
+      e.preventDefault();
+      win.webContents.send('couch:toggle');
+    }
+  });
 }
+
+// Couch mode: fullscreen on enter, back to the previous window state on exit
+ipcMain.handle('setFullscreen', (_e, on) => {
+  if (!win || win.isDestroyed()) return false;
+  if (!!on !== win.isFullScreen()) win.setFullScreen(!!on);
+  return !!on;
+});
 
 app.whenReady().then(createWindow);
 app.on('window-all-closed', () => app.quit());
