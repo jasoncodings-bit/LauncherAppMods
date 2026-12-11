@@ -1,5 +1,7 @@
 # Launchpad Mods
 
+**[Download Launchpad](https://github.com/jasoncodings-bit/LauncherAppMods/releases/latest)**: extract the zip, run `Launchpad.exe` and click **Install**. No admin rights, Node or npm needed.
+
 Mods for the Launchpad game launcher. Launchpad reads this repo, shows every mod in its **Mods** tab, says which game each mod is for, and installs or uninstalls it with one click.
 
 ## Adding a mod
