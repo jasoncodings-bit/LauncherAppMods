@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const { execSync, spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 const shellFeatures = require('./lib/shell');
+const extras = require('./lib/library-extras');
 
 let win;
 let library = new Map();
@@ -193,10 +194,12 @@ async function scanCustom(data) {
 async function scanAll() {
   const data = loadData();
   const games = [...scanSteam(), ...(await scanEpic()), ...(await scanCustom(data))];
+  games.push(...(await extras.scan(data, games)));
   for (const g of games) {
     const p = data.played[g.id];
     if (p && p > (g.lastPlayed || 0)) g.lastPlayed = p;
   }
+  extras.decorate(games, data);
   library = new Map(games.map((g) => [g.id, g]));
   return {
     games,
@@ -204,6 +207,7 @@ async function scanAll() {
     hidden: data.hidden,
     settings: data.settings,
     steamFound: !!getSteamPath(),
+    running: extras.running(),
   };
 }
 
@@ -218,22 +222,25 @@ async function launch(id) {
   try {
     if (g.source === 'steam') {
       await shell.openExternal(`steam://rungameid/${g.appid}`);
-    } else if (g.source === 'epic') {
+    } else if (g.launchUrl) { // Epic, Ubisoft
       await shell.openExternal(g.launchUrl);
+      extras.launched(id);
     } else {
       if (!exists(g.exePath)) return { ok: false, error: 'File no longer exists' };
       if (path.extname(g.exePath).toLowerCase() === '.exe') {
         const child = spawn(g.exePath, splitArgs(g.args), {
-          cwd: path.dirname(g.exePath),
+          cwd: g.workDir || path.dirname(g.exePath),
           detached: true,
           stdio: 'ignore',
         });
         // e.g. games that need admin rights: let Windows handle it (shows UAC)
         child.on('error', () => shell.openPath(g.exePath));
         child.unref();
+        extras.launched(id, child.pid);
       } else {
         const err = await shell.openPath(g.exePath);
         if (err) return { ok: false, error: err };
+        extras.launched(id);
       }
     }
   } catch (e) {
@@ -505,6 +512,7 @@ ipcMain.handle('openUrl', (_e, url) => {
 });
 
 // ---------- IPC ----------
+extras.init({ getSteamPath, parseVdf, iconFor, fileUrl, loadData, saveData, getLibrary: () => library, getWin: () => win });
 ipcMain.handle('getLibrary', () => scanAll());
 ipcMain.handle('launch', (_e, id) => launch(id));
 
@@ -594,5 +602,6 @@ const primary = shellFeatures.init({
   getWin: () => win, loadData, saveData, launch, getSteamPath,
   getGames: () => [...library.values()], defaultModRepo: DEFAULT_MOD_REPO,
 });
-if (primary) app.whenReady().then(createWindow);
+if (primary) app.whenReady().then(createWindow).then(() => extras.start());
+app.on('before-quit', () => extras.flush());
 app.on('window-all-closed', () => app.quit());

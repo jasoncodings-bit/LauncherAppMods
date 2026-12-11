@@ -28,4 +28,6 @@ contextBridge.exposeInMainWorld('api', {
     resetData: () => ipcRenderer.invoke('shell:resetData'),
     onLaunched: (fn) => ipcRenderer.on('shell:launched', (_e, id, t) => fn(id, t)),
   },
+  onRunning: (cb) => ipcRenderer.on('running', (_e, ids) => cb(ids)),
+  onGameUpdate: (cb) => ipcRenderer.on('gameUpdate', (_e, u) => cb(u)),
 });

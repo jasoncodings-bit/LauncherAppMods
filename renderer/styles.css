@@ -459,3 +459,12 @@ body.scanning #refresh { pointer-events: none; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
+
+/* ---------- library: more sources, running state ---------- */
+.pill.gog { background: rgba(170, 110, 255, .16); color: #d6c2ff; }
+.pill.shortcut { background: var(--accent-soft); color: var(--accent-2); }
+.pill.ubisoft { background: rgba(80, 140, 255, .16); color: #b9d0ff; }
+.pill.running { background: var(--success-soft); color: var(--success); }
+.card-running { position: absolute; bottom: var(--s-2); left: var(--s-2); display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: var(--radius-full); background: rgba(10, 12, 14, .82); color: var(--text); font: 600 var(--fs-xs) var(--font); backdrop-filter: blur(6px); }
+.card-running::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
+.btn.play.running { background: var(--success-soft); color: var(--success); box-shadow: none; opacity: 1; }
