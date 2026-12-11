@@ -14,4 +14,18 @@ contextBridge.exposeInMainWorld('api', {
   installMod: (id) => ipcRenderer.invoke('installMod', id),
   uninstallMod: (id) => ipcRenderer.invoke('uninstallMod', id),
   openUrl: (url) => ipcRenderer.invoke('openUrl', url),
+  // app shell / Settings page (lib/shell.js)
+  shell: {
+    getInfo: () => ipcRenderer.invoke('shell:getInfo'),
+    setLoginItem: (on) => ipcRenderer.invoke('shell:setLoginItem', on),
+    setCloseAction: (v) => ipcRenderer.invoke('shell:setCloseAction', v),
+    setHotkey: (acc) => ipcRenderer.invoke('shell:setHotkey', acc),
+    pickSteamFolder: () => ipcRenderer.invoke('shell:pickSteamFolder'),
+    clearSteamFolder: () => ipcRenderer.invoke('shell:clearSteamFolder'),
+    setModRepo: (repo) => ipcRenderer.invoke('shell:setModRepo', repo),
+    clearFavorites: () => ipcRenderer.invoke('shell:clearFavorites'),
+    openDataFolder: () => ipcRenderer.invoke('shell:openDataFolder'),
+    resetData: () => ipcRenderer.invoke('shell:resetData'),
+    onLaunched: (fn) => ipcRenderer.on('shell:launched', (_e, id, t) => fn(id, t)),
+  },
 });

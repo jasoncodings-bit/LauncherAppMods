@@ -10,7 +10,7 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const electronDist = path.join(root, 'node_modules', 'electron', 'dist');
 const out = path.join(root, 'release', 'Launchpad');
-const APP_FILES = ['package.json', 'main.js', 'preload.js', 'renderer', path.join('build', 'icon.ico')];
+const APP_FILES = ['package.json', 'main.js', 'preload.js', 'renderer', 'lib', path.join('build', 'icon.ico')];
 
 if (!fs.existsSync(path.join(electronDist, 'electron.exe'))) {
   console.error('Electron is missing. Run: node node_modules/electron/install.js');
