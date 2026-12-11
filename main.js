@@ -556,6 +556,8 @@ ipcMain.handle('openSteam', (_e, id, where) => {
   shell.openExternal(url);
 });
 
+require('./lib/steam-store').register((id) => library.get(id)); // game details page
+
 ipcMain.handle('setSetting', (_e, key, value) => {
   const data = loadData();
   data.settings[key] = value;

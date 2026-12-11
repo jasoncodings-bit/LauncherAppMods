@@ -14,4 +14,5 @@ contextBridge.exposeInMainWorld('api', {
   installMod: (id) => ipcRenderer.invoke('installMod', id),
   uninstallMod: (id) => ipcRenderer.invoke('uninstallMod', id),
   openUrl: (url) => ipcRenderer.invoke('openUrl', url),
+  getGameDetails: (id, force) => ipcRenderer.invoke('getGameDetails', id, force),
 });
