@@ -2,7 +2,7 @@ const $ = (s) => document.querySelector(s);
 const lp = window.api;
 
 const CDN = (appid) => `lpimg://steam/${appid}/`; // [perf] Steam CDN via the lpimg:// disk cache (lib/image-cache.js)
-const SOURCE_LABEL = { steam: 'Steam', epic: 'Epic', custom: 'PC', shortcut: 'Shortcut', gog: 'GOG', ubisoft: 'Ubisoft' };
+const SOURCE_LABEL = { steam: 'Steam', epic: 'Epic', custom: 'PC', shortcut: 'Shortcut', gog: 'GOG', ubisoft: 'Ubisoft', repo: 'Your game' };
 
 const state = {
   games: [],
@@ -37,7 +37,9 @@ function timeAgo(ms) {
 function fmtSize(b) {
   if (!b) return null;
   const gb = b / 1024 ** 3;
-  return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(b / 1024 ** 2)} MB`;
+  if (gb >= 1) return `${gb.toFixed(1)} GB`;
+  if (b >= 1024 ** 2) return `${Math.round(b / 1024 ** 2)} MB`;
+  return `${Math.max(1, Math.round(b / 1024))} KB`;
 }
 function fmtPlaytime(min) {
   if (!min) return null;
@@ -169,10 +171,13 @@ function render() {
 
   const modsMode = state.filter === 'mods';
   const settingsMode = state.filter === 'settings';
-  $('#hero').hidden = $('#toolbar').hidden = $('#gridWrap').hidden = modsMode || settingsMode;
+  const gamesMode = state.filter === 'games';
+  $('#hero').hidden = $('#toolbar').hidden = $('#gridWrap').hidden = modsMode || settingsMode || gamesMode;
   $('#modsView').hidden = !modsMode;
   $('#settingsView').hidden = !settingsMode;
+  $('#gamesView').hidden = !gamesMode;
   if (settingsMode) return renderSettings();
+  if (gamesMode) return RepoGamesUI.render();
   if (modsMode) {
     if (!state.mods && !state.modsLoading) loadMods();
     renderMods();
@@ -748,7 +753,7 @@ function move(dx, dy) {
   const next = Math.min(state.list.length - 1, Math.max(0, i + dx + dy * columns()));
   select(state.list[next].id, true);
 }
-const FILTERS = ['all', 'favorites', 'mods'];
+const FILTERS = ['all', 'favorites', 'games', 'mods'];
 function cycleFilter(d) {
   const i = Math.max(0, FILTERS.indexOf(state.filter));
   state.filter = FILTERS[(i + d + FILTERS.length) % FILTERS.length];
@@ -765,6 +770,11 @@ document.addEventListener('keydown', (e) => {
   if (state.filter === 'settings') return;
   const a = document.activeElement;
   const plain = !e.ctrlKey && !e.altKey && !e.metaKey;
+  if (state.filter === 'games') {
+    if (a === $('#gameSearch') && e.key === 'Escape') { RepoGamesUI.clearSearch(); $('#gameSearch').blur(); }
+    else if (!isTyping(a) && plain && e.key.length === 1 && e.key !== ' ') $('#gameSearch').focus();
+    return;
+  }
   if (state.filter === 'mods') {
     const typing = a === $('#modSearch');
     if (typing && e.key === 'Escape') { $('#modSearch').value = ''; state.modQuery = ''; renderMods(); $('#modSearch').blur(); }
@@ -796,7 +806,7 @@ document.addEventListener('keydown', (e) => {
 function pollGamepad() {
   const gp = window.gamepad;
   if (!gp) return;
-  const inLibrary = (fn) => () => { if (state.filter !== 'mods' && state.filter !== 'settings') fn(); };
+  const inLibrary = (fn) => () => { if (!['mods', 'settings', 'games'].includes(state.filter)) fn(); };
   gp.on('left', inLibrary(() => move(-1, 0)));
   gp.on('right', inLibrary(() => move(1, 0)));
   gp.on('up', inLibrary(() => move(0, -1)));

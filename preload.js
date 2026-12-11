@@ -36,6 +36,11 @@ contextBridge.exposeInMainWorld('api', {
     setToken: (token) => ipcRenderer.invoke('github:setToken', token),
     clearToken: () => ipcRenderer.invoke('github:clearToken'),
   },
+  // the user's own games from the repo (lib/repo-games.js)
+  getRepoGames: (force) => ipcRenderer.invoke('getRepoGames', force),
+  installRepoGame: (id) => ipcRenderer.invoke('installRepoGame', id),
+  uninstallRepoGame: (id) => ipcRenderer.invoke('uninstallRepoGame', id),
+  onRepoGameProgress: (fn) => ipcRenderer.on('repoGames:progress', (_e, id, info) => fn(id, info)),
   // mod manager
   setModEnabled: (id, enabled) => ipcRenderer.invoke('setModEnabled', id, enabled),
   getInstalledMods: (gameId) => ipcRenderer.invoke('getInstalledMods', gameId),

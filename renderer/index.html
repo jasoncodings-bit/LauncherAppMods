@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="mods-manager.css" />
   <link rel="stylesheet" href="gamepage.css" />
   <link rel="stylesheet" href="couch.css" />
+  <link rel="stylesheet" href="repo-games.css" />
 </head>
 <body>
   <header id="titlebar"><span class="brand-name">Launchpad</span></header>
@@ -21,6 +22,7 @@
         <button class="nav-item active" data-filter="all"><span class="nav-ico" data-icon="grid" data-size="18"></span><span>All games</span><b data-count="all"></b></button>
         <button class="nav-item" data-filter="favorites"><span class="nav-ico" data-icon="star" data-size="18"></span><span>Favorites</span><b data-count="favorites"></b></button>
         <div class="nav-sep">Extend</div>
+        <button class="nav-item" data-filter="games"><span class="nav-ico" data-icon="gamepad" data-size="18"></span><span>Games</span><b data-count="games"></b></button>
         <button class="nav-item" data-filter="mods"><span class="nav-ico" data-icon="puzzle" data-size="18"></span><span>Mods</span><b data-count="mods"></b></button>
       </nav>
 
@@ -101,8 +103,27 @@
         </div>
       </section>
 
-      <section id="settingsView" hidden></section>
-      <section id="gameView" hidden></section>
+      <section id="gamesView" hidden>
+        <div class="view-head mods-head">
+          <div>
+            <h1>Games</h1>
+            <p id="gamesSub"></p>
+          </div>
+          <div class="mods-tools">
+            <div class="search-field">
+              <span class="search-ico" data-icon="search"></span>
+              <input id="gameSearch" type="search" placeholder="Search games" autocomplete="off" spellcheck="false" />
+            </div>
+            <button id="gamesRefresh" class="btn secondary" data-tip="Reload the game list from GitHub" data-tip-pos="bottom"><span data-icon="refresh"></span><span>Refresh</span></button>
+          </div>
+        </div>
+        <div id="gamesWrap">
+          <div id="gamesGrid"></div>
+          <div id="gamesEmpty" hidden></div>
+        </div>
+      </section>
+
+      <section id="settingsView" hidden></section>      <section id="gameView" hidden></section>
     </main>
   </div>
 
@@ -143,6 +164,7 @@
   <script src="renderer.js"></script>
   <script src="mods-markdown.js"></script>
   <script src="mods-manager.js"></script>
+  <script src="repo-games.js"></script>
   <script src="settings.js"></script>
   <script src="gamepage.js"></script>
   <script src="couch.js"></script>

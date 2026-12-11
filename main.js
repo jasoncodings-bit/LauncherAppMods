@@ -163,6 +163,8 @@ async function scanAll() {
   const games = parts.flat().filter((g) => g && g.id && g.name);
   // extra sources (Steam shortcuts, GOG, Ubisoft) from lib/library-extras.js
   games.push(...(await log.safe('extra sources scan', () => extras.scan(data, games), [])).filter((g) => g && g.id && g.name));
+  // the user's own games installed from the repo (lib/repo-games.js)
+  games.push(...(await log.safe('repo games scan', async () => repoGames.scan(data), lastKnown('repo'))));
   for (const g of games) {
     const p = data.played[g.id];
     if (p && p > (g.lastPlayed || 0)) g.lastPlayed = p;
@@ -228,6 +230,26 @@ const mods = modsLib.create({
   ext: modsExt,
   tempDir: () => app.getPath('temp'),
 });
+// The user's own games from the same repo (folders with a game.json), shown under Extend → Games.
+const repoGames = require('./lib/repo-games').create({
+  loadData, saveData, log,
+  getTree: (maxAge) => mods.getTree(maxAge),
+  getRepoName: getModRepo,
+  cacheFile: () => path.join(app.getPath('userData'), 'games-cache.json'),
+  gamesRoot: () => path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'Launchpad', 'Games'),
+  tempDir: () => app.getPath('temp'),
+  progress: (id, info) => { if (win && !win.isDestroyed()) win.webContents.send('repoGames:progress', id, info); },
+});
+const rescanAfter = async (fn) => {
+  try {
+    await fn();
+    await libraryCache.scan({ push: true }); // the game joins (or leaves) the library right away
+    return { ok: true, games: repoGames.decorate() };
+  } catch (e) { return { ok: false, error: e.message || String(e), games: repoGames.decorate() }; }
+};
+ipcMain.handle('getRepoGames', (_e, force) => repoGames.getGames(!!force));
+ipcMain.handle('installRepoGame', (_e, id) => rescanAfter(() => repoGames.install(String(id))));
+ipcMain.handle('uninstallRepoGame', (_e, id) => rescanAfter(() => repoGames.uninstall(String(id))));
 const { safeRel, isInside, needsBepInEx, hasBepInEx } = modsLib;
 const { fetchMods, decorateMods, matchGame, installMod, uninstallMod } = mods;
 const installBepInEx = mods.installBepInEx;
