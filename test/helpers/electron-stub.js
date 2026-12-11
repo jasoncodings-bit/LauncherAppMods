@@ -49,6 +49,8 @@ const app = listeners({
   setPath: (name, p) => { paths[name] = p; },
   getVersion: () => '0.0.0-test',
   whenReady: () => new Promise(() => {}), // never "ready": no windows, no tray
+    setAppUserModelId: () => {},
+    isPackaged: false,
   isReady: () => false,
   requestSingleInstanceLock: () => true,
   quit: () => {},
