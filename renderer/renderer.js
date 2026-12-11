@@ -2,7 +2,7 @@ const $ = (s) => document.querySelector(s);
 const lp = window.api;
 
 const CDN = (appid) => `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/`;
-const SOURCE_LABEL = { steam: 'Steam', epic: 'Epic', custom: 'PC' };
+const SOURCE_LABEL = { steam: 'Steam', epic: 'Epic', custom: 'PC', shortcut: 'Shortcut', gog: 'GOG', ubisoft: 'Ubisoft' };
 
 const state = {
   games: [],
@@ -20,6 +20,7 @@ const state = {
   modGame: '',
   modQuery: '',
   busyMods: new Set(),
+  running: new Set(),
 };
 
 // ---------- helpers ----------
@@ -37,6 +38,13 @@ function fmtSize(b) {
   if (!b) return null;
   const gb = b / 1024 ** 3;
   return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(b / 1024 ** 2)} MB`;
+}
+function fmtPlaytime(min) {
+  if (!min) return null;
+  if (min < 60) return `${min} minute${min === 1 ? '' : 's'} played`;
+  const h = min / 60;
+  const n = h < 10 ? Math.round(h * 10) / 10 : Math.round(h);
+  return `${n.toLocaleString()} hour${n === 1 ? '' : 's'} played`;
 }
 function hue(str) {
   let h = 0;
@@ -94,6 +102,7 @@ async function load(keepSelection = true) {
   state.games = lib.games;
   state.favorites = new Set(lib.favorites);
   state.hidden = new Set(lib.hidden);
+  if (lib.running) state.running = new Set(lib.running);
   $('#minimizeOnLaunch').checked = !!lib.settings.minimizeOnLaunch;
   if (!keepSelection) state.selectedId = null;
   if (!lib.steamFound) toast('Steam wasn’t found. You can still add games manually.');
@@ -111,6 +120,7 @@ function computeList() {
   const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
   if (state.sort === 'name') list.sort(byName);
   else if (state.sort === 'size') list.sort((a, b) => b.size - a.size || byName(a, b));
+  else if (state.sort === 'playtime') list.sort((a, b) => (b.playtime || 0) - (a.playtime || 0) || byName(a, b));
   else list.sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || byName(a, b));
   return list;
 }
@@ -179,6 +189,7 @@ function makeCard(g) {
 
   if (g.source !== 'steam') art.append(el('span', 'card-src', SOURCE_LABEL[g.source]));
   if (state.favorites.has(g.id)) art.append(el('span', 'card-fav', '★'));
+  if (state.running.has(g.id)) art.append(el('span', 'card-running', 'Running'));
   const play = el('span', 'card-play', '▶');
   play.title = 'Play';
   play.addEventListener('click', (e) => { e.stopPropagation(); select(g.id); launch(g.id); });
@@ -212,6 +223,7 @@ async function renderHero() {
   const disabled = !g;
   for (const b of ['#playBtn', '#favBtn', '#folderBtn', '#moreBtn']) $(b).disabled = disabled;
   $('#moreMenu').hidden = true;
+  updatePlayBtn();
 
   if (!g) {
     title.textContent = state.games.length ? '' : 'Welcome to Launchpad';
@@ -229,6 +241,8 @@ async function renderHero() {
   const pills = [el('span', `pill ${g.source}`, SOURCE_LABEL[g.source])];
   const played = timeAgo(g.lastPlayed);
   pills.push(el('span', null, played ? `Last played ${played}` : 'Never played'));
+  const playtime = fmtPlaytime(g.playtime);
+  if (playtime) pills.push(el('span', null, `· ${playtime}`));
   const size = fmtSize(g.size);
   if (size) pills.push(el('span', null, `· ${size}`));
   if (g.missing) pills.push(el('span', 'pill warn', 'File missing'));
@@ -287,6 +301,7 @@ let launching = false;
 async function launch(id) {
   const g = state.games.find((x) => x.id === id);
   if (!g || launching) return;
+  if (state.running.has(id)) return toast(`${g.name} is already running`);
   launching = true;
   setTimeout(() => (launching = false), 1500);
   toast(`Launching ${g.name}…`);
@@ -327,6 +342,37 @@ function buildMenu() {
     return b;
   }));
 }
+
+// ---------- running games ----------
+let playBtnHtml = null;
+function updatePlayBtn() {
+  const b = $('#playBtn');
+  playBtnHtml ??= b.innerHTML;
+  const running = !!state.selectedId && state.running.has(state.selectedId);
+  b.classList.toggle('running', running);
+  if (running) { b.textContent = 'Running'; b.disabled = true; }
+  else if (b.innerHTML !== playBtnHtml) { b.innerHTML = playBtnHtml; b.disabled = !current(); }
+}
+
+lp.onRunning?.((ids) => {
+  state.running = new Set(ids);
+  document.querySelectorAll('#grid .card').forEach((card) => {
+    const on = state.running.has(card.dataset.id);
+    const badge = card.querySelector('.card-running');
+    if (on && !badge) card.querySelector('.card-art')?.append(el('span', 'card-running', 'Running'));
+    else if (!on && badge) badge.remove();
+  });
+  updatePlayBtn();
+});
+
+lp.onGameUpdate?.((u) => {
+  const g = state.games.find((x) => x.id === u.id);
+  if (!g) return;
+  if (u.playtime != null) g.playtime = u.playtime;
+  if (u.lastPlayed) g.lastPlayed = u.lastPlayed;
+  if (state.filter !== 'mods' && (state.sort === 'recent' || state.sort === 'playtime')) render();
+  else if (u.id === state.selectedId) renderHero();
+});
 
 // ---------- mods ----------
 async function loadMods(showToast = false) {

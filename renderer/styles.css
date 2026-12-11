@@ -178,3 +178,12 @@ input, select { font: inherit; color: var(--text); }
 #heroMeta .pill.mods:hover { background: rgba(61,220,132,.28); }
 .mod-meta span.ok { border-color: #1f5c3a; color: #8ff0b8; background: rgba(61,220,132,.07); }
 .mod-for button { text-align: left; } .mod-for > span { white-space: nowrap; } .mod-for { flex-wrap: wrap; row-gap: 2px; }
+
+/* ---------- library: more sources, running state ---------- */
+.pill.gog { background: rgba(170,110,255,.2); color: #dcc4ff; }
+.pill.shortcut { background: rgba(102,192,244,.14); color: #bfe3ff; }
+.pill.ubisoft { background: rgba(80,140,255,.2); color: #b9d0ff; }
+.pill.running, .card-running { background: rgba(61,220,132,.2); color: #9ff0c3; }
+.card-running { position: absolute; bottom: 8px; left: 8px; font-size: 10px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; padding: 2px 7px 2px 6px; border-radius: 6px; background: rgba(6,33,15,.8); display: flex; align-items: center; gap: 5px; }
+.card-running::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--play); box-shadow: 0 0 6px var(--play); }
+.btn.play.running { background: rgba(61,220,132,.18); color: #9ff0c3; box-shadow: none; opacity: 1; }
