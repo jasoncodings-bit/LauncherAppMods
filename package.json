@@ -5,7 +5,8 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "node build/package.js"
+    "dist": "node build/package.js",
+    "test": "node --test test/"
   },
   "devDependencies": {
     "electron": "^45.7.0"
