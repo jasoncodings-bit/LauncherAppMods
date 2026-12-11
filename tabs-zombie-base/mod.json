@@ -1,0 +1,11 @@
+{
+  "name": "Zombie Base",
+  "description": "Adds zombies to battles. Units killed by a zombie get back up as zombies after a few seconds, zombies bite enemies they touch (even without weapons), and they get a green zombie tint.\nAlso adds a TEAMS button to the Configure Battle menu (2v2, 4-way free-for-all, free-for-all) and puts every unit base in the game, like the raptor, into the Unit Creator.",
+  "game": "Totally Accurate Battle Simulator",
+  "steamAppId": 508440,
+  "version": "1.0.0",
+  "category": "Gameplay",
+  "tags": ["zombies", "teams", "unit creator"],
+  "loader": "BepInEx5",
+  "installPath": "BepInEx/plugins"
+}
