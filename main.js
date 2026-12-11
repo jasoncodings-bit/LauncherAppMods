@@ -4,6 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { execSync, spawn } = require('child_process');
 const { pathToFileURL } = require('url');
+const shellFeatures = require('./lib/shell');
 
 let win;
 let library = new Map();
@@ -57,6 +58,8 @@ function parseVdf(text) {
 }
 
 function getSteamPath() {
+  const override = loadData().settings.steamPath;
+  if (override && exists(path.join(override, 'steamapps'))) return path.normalize(override);
   try {
     const out = execSync('reg query "HKCU\\Software\\Valve\\Steam" /v SteamPath', { encoding: 'utf8', windowsHide: true });
     const m = out.match(/SteamPath\s+REG_SZ\s+(.+)/);
@@ -566,8 +569,7 @@ ipcMain.handle('setSetting', (_e, key, value) => {
 // ---------- window ----------
 function createWindow() {
   win = new BrowserWindow({
-    width: 1380,
-    height: 860,
+    ...shellFeatures.windowBounds({ width: 1380, height: 860 }),
     minWidth: 920,
     minHeight: 600,
     show: false,
@@ -585,7 +587,12 @@ function createWindow() {
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => win.show());
+  shellFeatures.attachWindow(win);
 }
 
-app.whenReady().then(createWindow);
+const primary = shellFeatures.init({
+  getWin: () => win, loadData, saveData, launch, getSteamPath,
+  getGames: () => [...library.values()], defaultModRepo: DEFAULT_MOD_REPO,
+});
+if (primary) app.whenReady().then(createWindow);
 app.on('window-all-closed', () => app.quit());

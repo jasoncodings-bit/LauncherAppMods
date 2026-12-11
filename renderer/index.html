@@ -6,6 +6,7 @@
         content="default-src 'self'; img-src 'self' file: data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
   <title>Launchpad</title>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="settings.css" />
 </head>
 <body>
   <header id="titlebar"><span class="brand-mark" data-icon="logo" data-size="14"></span><span class="brand-name">Launchpad</span></header>
@@ -23,7 +24,7 @@
       <div class="sidebar-bottom">
         <button id="addGame" class="btn secondary wide"><span data-icon="plus"></span><span>Add a game</span></button>
         <button id="refresh" class="btn ghost wide"><span data-icon="refresh"></span><span>Rescan library</span></button>
-        <label class="check"><input type="checkbox" id="minimizeOnLaunch" /><span class="switch" aria-hidden="true"></span><span>Minimize on launch</span></label>
+        <button class="nav-item nav-settings" data-filter="settings"><span class="nav-ico" data-icon="settings" data-size="18"></span><span>Settings</span></button>
       </div>
     </aside>
 
@@ -91,6 +92,8 @@
           <div id="modsEmpty" hidden></div>
         </div>
       </section>
+
+      <section id="settingsView" hidden></section>
     </main>
   </div>
 
@@ -123,5 +126,6 @@
   <script src="ui.js"></script>
   <script src="app-ui.js"></script>
   <script src="renderer.js"></script>
+  <script src="settings.js"></script>
 </body>
 </html>

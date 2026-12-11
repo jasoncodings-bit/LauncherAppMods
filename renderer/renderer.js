@@ -97,7 +97,6 @@ async function load(keepSelection = true) {
   state.games = lib.games;
   state.favorites = new Set(lib.favorites);
   state.hidden = new Set(lib.hidden);
-  $('#minimizeOnLaunch').checked = !!lib.settings.minimizeOnLaunch;
   if (!keepSelection) state.selectedId = null;
   if (!lib.steamFound) toast('Steam wasn’t found. You can still add games manually.');
   render();
@@ -130,8 +129,11 @@ function render() {
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.filter === state.filter));
 
   const modsMode = state.filter === 'mods';
-  $('#hero').hidden = $('#toolbar').hidden = $('#gridWrap').hidden = modsMode;
+  const settingsMode = state.filter === 'settings';
+  $('#hero').hidden = $('#toolbar').hidden = $('#gridWrap').hidden = modsMode || settingsMode;
   $('#modsView').hidden = !modsMode;
+  $('#settingsView').hidden = !settingsMode;
+  if (settingsMode) return renderSettings();
   if (modsMode) {
     if (!state.mods && !state.modsLoading) loadMods();
     renderMods();
@@ -606,7 +608,6 @@ $('#moreBtn').addEventListener('click', (e) => {
 document.addEventListener('click', () => ($('#moreMenu').hidden = true));
 $('#addGame').addEventListener('click', () => openModal(null));
 $('#refresh').addEventListener('click', async () => { await load(); toast('Library rescanned'); });
-$('#minimizeOnLaunch').addEventListener('change', (e) => lp.setSetting('minimizeOnLaunch', e.target.checked));
 
 // ---------- keyboard & controller navigation ----------
 function columns() {
@@ -632,6 +633,7 @@ function cycleFilter(d) {
 
 document.addEventListener('keydown', (e) => {
   if (!$('#modalBack').hidden) { if (e.key === 'Escape') closeModal(); return; }
+  if (state.filter === 'settings') return;
   if (state.filter === 'mods') {
     const typing = document.activeElement === $('#modSearch');
     if (typing && e.key === 'Escape') { $('#modSearch').value = ''; state.modQuery = ''; renderMods(); $('#modSearch').blur(); }
@@ -656,7 +658,7 @@ const pad = { held: {}, nextRepeat: {} };
 function pollGamepad(t) {
   const gp = [...navigator.getGamepads()].find(Boolean);
   if (gp && $('#modalBack').hidden && document.hasFocus()) {
-    const modsMode = state.filter === 'mods';
+    const modsMode = state.filter === 'mods' || state.filter === 'settings';
     const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
     const input = {
       left: gp.buttons[14]?.pressed || ax < -0.5,
