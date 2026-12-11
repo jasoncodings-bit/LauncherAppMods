@@ -1,0 +1,9 @@
+{
+  "name": "Floppy Zombies",
+  "description": "A floppy, physics-driven zombie game made in Unity.",
+  "version": "1.0.0",
+  "genre": "Action",
+  "tags": ["zombies", "physics"],
+  "exe": "Floppy Zombies.exe",
+  "download": "https://github.com/jasoncodings-bit/LauncherAppMods/releases/download/floppyzombies-v1.0.0/FloppyZombies-1.0.0-win64.zip"
+}

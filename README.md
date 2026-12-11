@@ -21,6 +21,31 @@ terraria-better-hud/
 └── BetterHUD.dll        ← installed into <game folder>/<installPath>/BetterHUD.dll
 ```
 
+
+## Adding a game
+
+Games you've made show up in Launchpad under **Extend → Games**, where people can install them with one click. Installed games join the library.
+
+1. Make a folder under `games/`, e.g. `games/my-game/`.
+2. Add a `game.json`:
+
+```json
+{
+  "name": "My Game",
+  "description": "What the game is about.",
+  "version": "1.0.0",
+  "genre": "Action",
+  "tags": ["platformer"],
+  "exe": "My Game.exe",
+  "download": "https://github.com/jasoncodings-bit/LauncherAppMods/releases/download/mygame-v1.0.0/MyGame-1.0.0-win64.zip"
+}
+```
+
+3. Add a `thumbnail.png` (16:9 looks best) and, optionally, a `README.md`.
+
+**The game's files.** Small games can put their files straight in the folder, next to `game.json`, and leave out `download`. A Unity build is usually too big for the repo, since GitHub refuses files over 100 MB. For those, zip the build (leave out the `_BackUpThisFolder_ButDontShipItWithYourGame` folder), attach the zip to a GitHub Release, and put its link in `download`. `exe` is the file to start, relative to the zip's contents.
+
+**Updating.** Upload the new zip to a new release, point `download` at it and raise `version`. Launchpad shows an **Update** button to everyone who has it installed.
 ## mod.json
 
 ```json
