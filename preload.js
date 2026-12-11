@@ -44,4 +44,6 @@ contextBridge.exposeInMainWorld('api', {
   removeBepInEx: (gameId) => ipcRenderer.invoke('removeBepInEx', gameId),
   getModReadme: (id) => ipcRenderer.invoke('getModReadme', id),
   getGameDetails: (id, force) => ipcRenderer.invoke('getGameDetails', id, force),
+  setFullscreen: (on) => ipcRenderer.invoke('setFullscreen', on),
+  onCouchToggle: (fn) => ipcRenderer.on('couch:toggle', () => fn()),
 });
