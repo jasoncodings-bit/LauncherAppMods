@@ -1,0 +1,1 @@
+This file would be copied to <game folder>/Mods/ExampleMod.txt

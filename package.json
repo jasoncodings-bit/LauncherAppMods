@@ -1,0 +1,14 @@
+{
+  "name": "launchpad",
+  "version": "1.0.0",
+  "description": "Custom game launcher for Steam, Epic and any game on your PC",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "node build/package.js"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0"
+  },
+  "productName": "Launchpad"
+}

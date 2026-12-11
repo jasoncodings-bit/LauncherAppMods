@@ -1,0 +1,10 @@
+{
+  "name": "Example Mod",
+  "description": "A template showing how a mod folder is laid out. Copy this folder, rename it, and edit this file.",
+  "game": "Example Game",
+  "version": "1.0.0",
+  "author": "you",
+  "category": "Template",
+  "tags": ["example"],
+  "installPath": "Mods"
+}

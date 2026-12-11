@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' file: data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <title>Launchpad</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header id="titlebar"><span class="brand-dot"></span>Launchpad</header>
+
+  <div id="app">
+    <aside id="sidebar">
+      <nav id="nav">
+        <button class="nav-item active" data-filter="all"><span>All games</span><b data-count="all"></b></button>
+        <button class="nav-item" data-filter="favorites"><span>Favorites</span><b data-count="favorites"></b></button>
+        <button class="nav-item" data-filter="mods"><span>Mods</span><b data-count="mods"></b></button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <button id="addGame" class="btn primary wide">+ Add a game</button>
+        <button id="refresh" class="btn ghost wide">Rescan library</button>
+        <label class="check"><input type="checkbox" id="minimizeOnLaunch" /> Minimize when launching</label>
+      </div>
+    </aside>
+
+    <main id="main">
+      <section id="hero">
+        <div id="heroBg"></div>
+        <div id="heroShade"></div>
+        <div id="heroContent">
+          <img id="heroLogo" alt="" hidden />
+          <h1 id="heroTitle"></h1>
+          <div id="heroMeta"></div>
+          <div id="heroActions">
+            <button id="playBtn" class="btn play">▶ Play</button>
+            <button id="favBtn" class="btn icon" title="Favorite">☆</button>
+            <button id="folderBtn" class="btn icon" title="Open install folder">📁</button>
+            <div class="menu-wrap">
+              <button id="moreBtn" class="btn icon" title="More">⋯</button>
+              <div id="moreMenu" class="menu" hidden></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div id="toolbar">
+        <input id="search" type="search" placeholder="Search your games…" autocomplete="off" spellcheck="false" />
+        <select id="sort">
+          <option value="recent">Recently played</option>
+          <option value="name">Name</option>
+          <option value="size">Size on disk</option>
+        </select>
+        <span id="count"></span>
+      </div>
+
+      <div id="gridWrap">
+        <div id="grid"></div>
+        <div id="empty" hidden></div>
+      </div>
+
+      <section id="modsView" hidden>
+        <div class="mods-head">
+          <div>
+            <h1>Mods</h1>
+            <p id="modsSub"></p>
+          </div>
+          <div class="mods-tools">
+            <input id="modSearch" type="search" placeholder="Search mods…" autocomplete="off" spellcheck="false" />
+            <select id="modGame"><option value="">All games</option></select>
+            <button id="modsRefresh" class="btn ghost">Refresh</button>
+          </div>
+        </div>
+        <div id="modsWrap">
+          <div id="modsGrid"></div>
+          <div id="modsEmpty" hidden></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="modalBack" hidden>
+    <form id="modal">
+      <h2 id="modalTitle">Add a game</h2>
+      <div class="modal-body">
+        <div id="coverPreview" title="Click to choose cover art"><span>Choose cover<br /><small>600×900 looks best</small></span></div>
+        <div class="fields">
+          <label>Name<input id="fName" required /></label>
+          <label>Program or shortcut
+            <div class="row"><input id="fPath" required readonly /><button type="button" id="browsePath" class="btn ghost">Browse</button></div>
+          </label>
+          <label>Launch options <small>(optional)</small><input id="fArgs" placeholder="-windowed -novid" /></label>
+          <button type="button" id="clearCover" class="btn ghost small">Remove cover art</button>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="cancelModal" class="btn ghost">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="toast"></div>
+  <script src="renderer.js"></script>
+</body>
+</html>
