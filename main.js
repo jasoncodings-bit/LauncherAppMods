@@ -262,11 +262,17 @@ let modsCache = new Map();
 const modsExt = require('./lib/mods-manager');
 const modsOffline = require('./lib/mods-cache').createModsCache(app);
 const GH_HEADERS = { 'User-Agent': 'Launchpad-Launcher', Accept: 'application/vnd.github+json' };
+const githubAuth = require('./lib/github-auth');
+githubAuth.init({ loadData, saveData });
 
 async function ghJson(url) {
-  const r = await fetch(url, { headers: GH_HEADERS });
+  const r = await fetch(url, { headers: await githubAuth.headers() });
   if (r.ok) return r.json();
-  if (r.status === 403 || r.status === 429) throw new Error('GitHub is rate-limiting requests. Try again in a few minutes.');
+  if (r.status === 401) throw new Error('GitHub rejected your token. Update or remove it in Settings → Mods.');
+  if (r.status === 403 || r.status === 429)
+    throw new Error((await githubAuth.hasToken())
+      ? 'GitHub is rate-limiting requests. Try again in a few minutes.'
+      : 'GitHub is rate-limiting requests. Try again in a few minutes, or add a GitHub token in Settings → Mods.');
   if (r.status === 404) throw new Error('Mod repo not found.');
   throw new Error(`GitHub error ${r.status}`);
 }

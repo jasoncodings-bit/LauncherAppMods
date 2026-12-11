@@ -147,6 +147,48 @@ function buildSettings() {
   repoCtl.append(r.repo, r.repoSave, r.repoReset);
   repoRow.append(repoText, repoCtl, r.repoMsg);
 
+  // Optional GitHub token: raises GitHub's limit from 60 to 5,000 requests an hour.
+  r.token = el('input', 'set-input');
+  r.token.type = 'password';
+  r.token.autocomplete = 'off';
+  r.token.spellcheck = false;
+  r.token.placeholder = 'Paste a token (github_pat_… or ghp_…)';
+  r.tokenStatus = el('div', 'set-path');
+  r.tokenMsg = el('div', 'set-msg');
+  const saveToken = async () => {
+    const value = r.token.value.trim();
+    if (!value) return;
+    r.tokenSave.disabled = true;
+    showMsg(r.tokenMsg, 'Checking with GitHub…');
+    const res = await lp.github.setToken(value);
+    r.tokenSave.disabled = false;
+    if (!res.ok) return showMsg(r.tokenMsg, res.error, true);
+    r.token.value = '';
+    showMsg(r.tokenMsg, 'Token saved.');
+    showTokenStatus(res);
+    state.mods = null;
+    loadMods();
+  };
+  r.tokenSave = setButton('Save', 'primary', saveToken);
+  r.tokenClear = setButton('Remove token', 'ghost danger', async () => {
+    showTokenStatus(await lp.github.clearToken());
+    showMsg(r.tokenMsg, 'Token removed.');
+  });
+  r.tokenCreate = setButton('Create a token on GitHub', 'ghost', () => lp.openUrl('https://github.com/settings/personal-access-tokens/new'));
+  r.token.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveToken(); });
+  const tokenRow = el('div', 'set-row stacked');
+  const tokenText = el('div', 'set-text');
+  tokenText.append(
+    el('div', 'set-title', 'GitHub token (optional)'),
+    el('div', 'set-help', 'Without one, GitHub allows 60 requests an hour from your network, so the Mods page can get blocked for a while. With one, the limit is 5,000. A token with no extra permissions (public repositories, read-only) is all Launchpad needs. It’s encrypted on this PC and only sent to GitHub.'),
+    r.tokenStatus,
+  );
+  const tokenCtl = el('div', 'set-inline');
+  tokenCtl.append(r.token, r.tokenSave, r.tokenClear);
+  const tokenLinks = el('div', 'set-inline');
+  tokenLinks.append(r.tokenCreate);
+  tokenRow.append(tokenText, tokenCtl, tokenLinks, r.tokenMsg);
+
   // ----- About -----
   r.version = el('div', 'set-value');
   r.electron = el('div', 'set-value');
@@ -170,7 +212,7 @@ function buildSettings() {
           steamRow,
           setRow('Favorites', 'Remove every game from Favorites. The games themselves aren’t affected.', r.clearFavs),
         ),
-        setGroup('Mods', repoRow),
+        setGroup('Mods', repoRow, tokenRow),
         setGroup('About',
           setRow('Launchpad version', null, r.version),
           setRow('Electron version', null, r.electron),
@@ -182,6 +224,20 @@ function buildSettings() {
     })(),
   );
   settingsUi.built = true;
+}
+
+function showTokenStatus(s) {
+  const r = settingsUi.refs;
+  r.tokenClear.hidden = !s.hasToken;
+  let text;
+  if (s.invalid) text = 'Saved token no longer works. Paste a new one or remove it.';
+  else if (!s.ok) text = s.hasToken ? 'Token saved. (Couldn’t check it with GitHub right now.)' : 'No token. GitHub allows 60 requests an hour.';
+  else {
+    const left = `${s.remaining.toLocaleString()} of ${s.limit.toLocaleString()} requests left this hour`;
+    text = s.hasToken ? `Using a token${s.login ? ` for ${s.login}` : ''}. ${left}.` : `No token. ${left}.`;
+  }
+  r.tokenStatus.textContent = text;
+  r.tokenStatus.classList.toggle('error', !!s.invalid);
 }
 
 function showMsg(node, text, isError = false) {
@@ -222,6 +278,7 @@ async function refreshSettings() {
   if (document.activeElement !== r.repo) r.repo.value = s.modRepo || info.defaultModRepo;
   r.repo.placeholder = info.defaultModRepo;
   r.repoReset.disabled = !s.modRepo;
+  lp.github.status().then(showTokenStatus);
 
   r.version.textContent = info.version;
   r.electron.textContent = info.electron;

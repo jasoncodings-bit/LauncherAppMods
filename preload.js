@@ -30,6 +30,12 @@ contextBridge.exposeInMainWorld('api', {
   },
   onRunning: (cb) => ipcRenderer.on('running', (_e, ids) => cb(ids)),
   onGameUpdate: (cb) => ipcRenderer.on('gameUpdate', (_e, u) => cb(u)),
+  // optional GitHub token (lib/github-auth.js); the token itself never comes back to the renderer
+  github: {
+    status: () => ipcRenderer.invoke('github:status'),
+    setToken: (token) => ipcRenderer.invoke('github:setToken', token),
+    clearToken: () => ipcRenderer.invoke('github:clearToken'),
+  },
   // mod manager
   setModEnabled: (id, enabled) => ipcRenderer.invoke('setModEnabled', id, enabled),
   getInstalledMods: (gameId) => ipcRenderer.invoke('getInstalledMods', gameId),
