@@ -16,6 +16,9 @@
     check: '<path d="M20 6 9 17l-5-5"/>',
     'chevron-down': '<path d="m6 9 6 6 6-6"/>',
     'chevron-right': '<path d="m9 6 6 6-6 6"/>',
+    'chevron-left': '<path d="m15 6-6 6 6 6"/>',
+    'arrow-left': '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+    tv: '<rect x="3" y="4.5" width="18" height="12.5" rx="2"/><path d="M8 20.5h8M12 17v3.5"/>',
     'external-link': '<path d="M14 4h6v6M10 14 20 4"/><path d="M18 13.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4.5"/>',
     trash: '<path d="M4 6.5h16M9.5 6.5V4.75A.75.75 0 0 1 10.25 4h3.5a.75.75 0 0 1 .75.75V6.5"/><path d="M6.5 6.5l.85 12.1A1.5 1.5 0 0 0 8.85 20h6.3a1.5 1.5 0 0 0 1.5-1.4l.85-12.1M10 10.5v6M14 10.5v6"/>',
     edit: '<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/><path d="m14.5 5.5 3 3"/>',
@@ -27,15 +30,20 @@
     sort: '<path d="m3.5 8 3.5-3.5L10.5 8M7 4.5v15M20.5 16 17 19.5 13.5 16M17 19.5v-15"/>',
     image: '<rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><circle cx="9" cy="9" r="1.75"/><path d="m20.5 15-4.5-4.5L6 20.5"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-    'size-s': '<rect x="4" y="4" width="4" height="6" rx="1"/><rect x="10" y="4" width="4" height="6" rx="1"/><rect x="16" y="4" width="4" height="6" rx="1"/><rect x="4" y="14" width="4" height="6" rx="1"/><rect x="10" y="14" width="4" height="6" rx="1"/><rect x="16" y="14" width="4" height="6" rx="1"/>',
-    'size-m': '<rect x="4" y="3.5" width="7" height="17" rx="1.5"/><rect x="13" y="3.5" width="7" height="17" rx="1.5"/>',
-    'size-l': '<rect x="6.5" y="3" width="11" height="18" rx="2"/>',
+    // cover size: one outlined frame split into a 3x3, 2x2 and 2x1 grid (same box, same stroke)
+    'size-s': '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M9.33 4v16M14.67 4v16M4 9.33h16M4 14.67h16"/>',
+    'size-m': '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M12 4v16M4 12h16"/>',
+    'size-l': '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M12 4v16"/>',
     hdd: '<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13 7.5 5.5A1.5 1.5 0 0 1 8.9 4.5h6.2a1.5 1.5 0 0 1 1.4 1L19 13M7 16.5h.01M10 16.5h.01"/>',
-    logo: '<path d="M12 3.5c3.2 1.9 5 5.2 5 9v3.25l-2.5 2.25h-5L7 15.75V12.5c0-3.8 1.8-7.1 5-9Z"/><circle cx="12" cy="10.5" r="1.75"/><path d="M10 21h4"/>',
   };
+
+  // aliases, so callers can use either name
+  const ALIAS = { external: 'external-link', close: 'x', 'arrow-back': 'arrow-left', back: 'arrow-left', delete: 'trash', favorite: 'star', 'favorite-filled': 'star-filled', warning: 'alert', error: 'alert', controller: 'gamepad' };
 
   const NS = 'http://www.w3.org/2000/svg';
   function icon(name, size = 16) {
+    if (!P[name] && ALIAS[name]) name = ALIAS[name];
+    if (!P[name]) console.warn(`icon(): unknown icon "${name}"`);
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('width', size);
@@ -47,7 +55,7 @@
     svg.setAttribute('stroke-linejoin', 'round');
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('class', `i i-${name}`);
-    svg.innerHTML = P[name] || P.info;
+    svg.innerHTML = P[name] || '';
     return svg;
   }
 
@@ -61,5 +69,6 @@
 
   window.icon = icon;
   window.icon.names = Object.keys(P);
+  window.icon.has = (name) => !!(P[name] || ALIAS[name]);
   window.hydrateIcons = hydrateIcons;
 })();

@@ -33,9 +33,12 @@ function setSwitch(label, onChange) {
   return { wrap, input };
 }
 
-function setButton(label, cls, fn) {
-  const b = el('button', `btn ${cls || ''}`.trim(), label);
+function setButton(label, cls, fn, iconName) {
+  const b = el('button', `btn ${cls || 'secondary'}`.trim());
   b.type = 'button';
+  if (iconName) b.append(icon(iconName, 16));
+  b.append(el('span', null, label));
+  b.setLabel = (text) => { b.lastChild.textContent = text; };
   b.addEventListener('click', fn);
   return b;
 }
@@ -70,12 +73,14 @@ function buildSettings() {
     const now = await lp.shell.setLoginItem(on);
     input.checked = now;
     input.disabled = false;
-    if (now !== on) toast('Windows didn’t accept the change.', true);
+    if (now !== on) toast('Windows didn’t accept the change. Try again, or check Startup apps in Windows Settings.', true);
   });
   r.minimize = setSwitch('Minimize when launching a game', (on) => lp.setSetting('minimizeOnLaunch', on));
   r.close = setSegmented('closeAction', [['quit', 'Quit'], ['tray', 'Keep running in tray']], (v) => lp.shell.setCloseAction(v));
+  r.close.wrap.setAttribute('aria-label', 'When closing the window');
 
   r.hotkey = el('select', 'set-select');
+  r.hotkey.setAttribute('aria-label', 'Show/hide shortcut');
   r.hotkeyMsg = el('div', 'set-msg');
   r.hotkey.addEventListener('change', async () => {
     const acc = r.hotkey.value;
@@ -85,39 +90,46 @@ function buildSettings() {
   });
   const hotkeyRow = setRow('Show/hide shortcut', 'A keyboard shortcut that works even when Launchpad is in the background.', r.hotkey);
   hotkeyRow.querySelector('.set-text').append(r.hotkeyMsg);
+  UI.dropdown(r.hotkey);
 
   // ----- Library -----
-  r.rescan = setButton('Rescan now', 'ghost', async () => {
+  r.rescan = setButton('Rescan now', 'secondary', async () => {
     r.rescan.disabled = true;
-    r.rescan.textContent = 'Scanning…';
-    await load();
+    r.rescan.setLabel('Scanning…');
+    await rescan();
     r.rescan.disabled = false;
-    r.rescan.textContent = 'Rescan now';
-    toast('Library rescanned');
-  });
+    r.rescan.setLabel('Rescan now');
+  }, 'refresh');
   r.steamPath = el('div', 'set-path');
   r.steamMsg = el('div', 'set-msg');
-  r.steamPick = setButton('Choose folder…', 'ghost', async () => {
+  r.steamPick = setButton('Choose folder…', 'secondary', async () => {
     const res = await lp.shell.pickSteamFolder();
     if (res.canceled) return;
     showMsg(r.steamMsg, res.ok ? '' : res.error, !res.ok);
     if (res.ok) { await refreshSettings(); await load(); toast('Steam folder updated'); }
-  });
-  r.steamAuto = setButton('Use automatic', 'ghost', async () => {
+  }, 'folder');
+  r.steamAuto = setButton('Find automatically', 'secondary', async () => {
     await lp.shell.clearSteamFolder();
     showMsg(r.steamMsg, '');
     await refreshSettings();
     await load();
-    toast('Using the Steam folder Windows reports');
+    toast('Steam folder reset. Launchpad will find it automatically.');
   });
   const steamRow = setRow('Steam folder', 'Launchpad finds Steam automatically. Pick the folder yourself if it’s installed somewhere unusual.', r.steamPick, r.steamAuto);
   steamRow.querySelector('.set-text').append(r.steamPath, r.steamMsg);
-  r.clearFavs = setButton('Clear favorites', 'ghost danger', async () => {
-    if (!confirm('Remove every game from Favorites?')) return;
+  r.clearFavs = setButton('Clear favorites', 'secondary danger', async () => {
+    const ok = await confirmDialog({
+      title: 'Clear favorites?',
+      message: `This removes ${state.favorites.size === 1 ? 'the 1 game' : `all ${state.favorites.size} games`} from Favorites. The games themselves aren’t affected.`,
+      confirmLabel: 'Clear favorites',
+      danger: true,
+    });
+    if (!ok) return;
     await lp.shell.clearFavorites();
     state.favorites = new Set();
     toast('Favorites cleared');
     render();
+    r.clearFavs.disabled = true;
   });
 
   // ----- Mods -----
@@ -138,10 +150,11 @@ function buildSettings() {
     loadMods();
   };
   r.repoSave = setButton('Save', 'primary', () => saveRepo(r.repo.value.trim()));
-  r.repoReset = setButton('Reset to default', 'ghost', () => saveRepo(''));
+  r.repoReset = setButton('Reset to default', 'secondary', () => saveRepo(''));
   r.repo.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveRepo(r.repo.value.trim()); });
   const repoRow = el('div', 'set-row stacked');
   const repoText = el('div', 'set-text');
+  r.repo.setAttribute('aria-label', 'Mod source repository');
   repoText.append(el('div', 'set-title', 'Mod source'), el('div', 'set-help', 'The public GitHub repository the Mods page reads from, written as owner/repo.'));
   const repoCtl = el('div', 'set-inline');
   repoCtl.append(r.repo, r.repoSave, r.repoReset);
@@ -153,6 +166,7 @@ function buildSettings() {
   r.token.autocomplete = 'off';
   r.token.spellcheck = false;
   r.token.placeholder = 'Paste a token (github_pat_… or ghp_…)';
+  r.token.setAttribute('aria-label', 'GitHub token');
   r.tokenStatus = el('div', 'set-path');
   r.tokenMsg = el('div', 'set-msg');
   const saveToken = async () => {
@@ -170,17 +184,17 @@ function buildSettings() {
     loadMods();
   };
   r.tokenSave = setButton('Save', 'primary', saveToken);
-  r.tokenClear = setButton('Remove token', 'ghost danger', async () => {
+  r.tokenClear = setButton('Remove token', 'secondary danger', async () => {
     showTokenStatus(await lp.github.clearToken());
     showMsg(r.tokenMsg, 'Token removed.');
   });
-  r.tokenCreate = setButton('Create a token on GitHub', 'ghost', () => lp.openUrl('https://github.com/settings/personal-access-tokens/new'));
+  r.tokenCreate = setButton('Create a token on GitHub', 'secondary', () => lp.openUrl('https://github.com/settings/personal-access-tokens/new'), 'external-link');
   r.token.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveToken(); });
   const tokenRow = el('div', 'set-row stacked');
   const tokenText = el('div', 'set-text');
   tokenText.append(
-    el('div', 'set-title', 'GitHub token (optional)'),
-    el('div', 'set-help', 'Without one, GitHub allows 60 requests an hour from your network, so the Mods page can get blocked for a while. With one, the limit is 5,000. A token with no extra permissions (public repositories, read-only) is all Launchpad needs. It’s encrypted on this PC and only sent to GitHub.'),
+    el('div', 'set-title', 'GitHub token'),
+    el('div', 'set-help', 'Optional. Without a token, GitHub allows 60 requests an hour from your network, so the Mods page can get blocked for a while. With one, the limit is 5,000. A read-only token for public repositories is all Launchpad needs. It’s encrypted on this PC and only sent to GitHub.'),
     r.tokenStatus,
   );
   const tokenCtl = el('div', 'set-inline');
@@ -193,11 +207,11 @@ function buildSettings() {
   r.version = el('div', 'set-value');
   r.electron = el('div', 'set-value');
   r.dataPath = el('div', 'set-path');
-  const dataRow = setRow('Data folder', 'Settings, favorites, play history and custom games are stored here.', setButton('Open folder', 'ghost', () => lp.shell.openDataFolder()));
+  const dataRow = setRow('Data folder', 'Settings, favorites, play history and the games you added yourself are stored here.', setButton('Open folder', 'secondary', () => lp.shell.openDataFolder(), 'folder'));
   dataRow.querySelector('.set-text').append(r.dataPath);
 
   view.append(
-    (() => { const h = el('div', 'settings-head'); h.append(el('h1', null, 'Settings')); return h; })(),
+    (() => { const h = el('div', 'view-head'); const t = el('div'); t.append(el('h1', null, 'Settings'), el('p', null, 'Startup, library, mods and app data')); h.append(t); return h; })(),
     (() => {
       const body = el('div', 'settings-body');
       body.append(
@@ -208,7 +222,7 @@ function buildSettings() {
           hotkeyRow,
         ),
         setGroup('Library',
-          setRow('Rescan library', 'Look for newly installed or removed Steam, Epic and custom games.', r.rescan),
+          setRow('Rescan library', 'Look for newly installed or removed games, and refresh installed mods.', r.rescan),
           steamRow,
           setRow('Favorites', 'Remove every game from Favorites. The games themselves aren’t affected.', r.clearFavs),
         ),
@@ -217,7 +231,7 @@ function buildSettings() {
           setRow('Launchpad version', null, r.version),
           setRow('Electron version', null, r.electron),
           dataRow,
-          setRow('Reset Launchpad', 'Clears settings, favorites, play history and custom games. Installed games and mod files are left alone.', setButton('Reset all data…', 'ghost danger', resetAll)),
+          setRow('Reset Launchpad', 'Clears settings, favorites, play history and the games you added yourself. Installed games and mod files are left alone.', setButton('Reset all data…', 'secondary danger', resetAll)),
         ),
       );
       return body;
@@ -230,8 +244,8 @@ function showTokenStatus(s) {
   const r = settingsUi.refs;
   r.tokenClear.hidden = !s.hasToken;
   let text;
-  if (s.invalid) text = 'Saved token no longer works. Paste a new one or remove it.';
-  else if (!s.ok) text = s.hasToken ? 'Token saved. (Couldn’t check it with GitHub right now.)' : 'No token. GitHub allows 60 requests an hour.';
+  if (s.invalid) text = 'Your saved token no longer works. Paste a new one or remove it.';
+  else if (!s.ok) text = s.hasToken ? 'Token saved. Couldn’t check it with GitHub right now.' : 'No token. GitHub allows 60 requests an hour.';
   else {
     const left = `${s.remaining.toLocaleString()} of ${s.limit.toLocaleString()} requests left this hour`;
     text = s.hasToken ? `Using a token${s.login ? ` for ${s.login}` : ''}. ${left}.` : `No token. ${left}.`;
@@ -247,7 +261,13 @@ function showMsg(node, text, isError = false) {
 }
 
 async function resetAll() {
-  if (!confirm('Reset all Launchpad data?\n\nThis clears settings, favorites, play history and the games you added by hand. Your installed games and mod files are not touched.')) return;
+  const ok = await confirmDialog({
+    title: 'Reset all Launchpad data?',
+    message: 'This clears settings, favorites, play history and the games you added yourself. Your installed games and mod files are not touched.',
+    confirmLabel: 'Reset everything',
+    danger: true,
+  });
+  if (!ok) return;
   await lp.shell.resetData();
   location.reload();
 }
@@ -271,7 +291,7 @@ async function refreshSettings() {
   if (s.globalHotkey && !info.hotkeyActive) showMsg(r.hotkeyMsg, 'Another app is using this shortcut right now.', true);
 
   const override = !!s.steamPath;
-  r.steamPath.textContent = info.steamPath ? `${override ? 'Using' : 'Found'}: ${info.steamPath}` : 'Steam wasn’t found.';
+  r.steamPath.textContent = info.steamPath ? `${override ? 'Using' : 'Found'}: ${info.steamPath}` : 'Steam wasn’t found. Choose its folder to add your Steam games.';
   r.steamAuto.hidden = !override;
   r.clearFavs.disabled = !state.favorites.size;
 

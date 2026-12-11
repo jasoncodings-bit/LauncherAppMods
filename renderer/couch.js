@@ -25,15 +25,7 @@
     if (text != null) e.textContent = text;
     return e;
   };
-  const icon = (name, fallback) => {
-    const s = window.icon?.(name);
-    return typeof s === 'string' && s.trim() ? s : fallback;
-  };
-  const SVG = {
-    tv: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="12.5" rx="2"/><path d="M8 20.5h8M12 17v3.5"/></svg>',
-    pad: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 7h9a4.5 4.5 0 0 1 4.4 3.6l.9 4.6a2.6 2.6 0 0 1-4.5 2.2L15.5 15h-7l-1.8 2.4a2.6 2.6 0 0 1-4.5-2.2l.9-4.6A4.5 4.5 0 0 1 7.5 7z"/><path d="M7.5 10v3M6 11.5h3"/><circle cx="16" cy="10.5" r=".6" fill="currentColor"/><circle cx="17.6" cy="12.6" r=".6" fill="currentColor"/></svg>',
-    star: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z" fill="currentColor"/></svg>',
-  };
+  const svg = (name, size = 18) => window.icon(name, size).outerHTML; // shared icon set (icons.js)
   const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
   const gameById = (id) => state.games.find((g) => g.id === id);
   const modsFor = (id) => (state.mods || []).filter((m) => m.gameId === id);
@@ -52,7 +44,7 @@
     root.innerHTML = `
       <div class="couch-bg"><div class="couch-bg-layer"></div><div class="couch-bg-layer"></div><div class="couch-shade"></div></div>
       <header class="couch-top">
-        <div class="couch-brand"><span class="brand-dot"></span>Launchpad</div>
+        <div class="couch-brand">Launchpad</div>
         <div class="couch-status"><span class="couch-pad" hidden></span><span class="couch-clock"></span></div>
       </header>
       <section class="couch-info" aria-live="polite">
@@ -112,7 +104,7 @@
         art.append(img);
       } else fallback();
       const fav = make('span', 'couch-tile-fav');
-      fav.innerHTML = icon('star', SVG.star);
+      fav.innerHTML = svg('star-filled', 16);
       art.append(fav);
       t.append(art, make('div', 'couch-tile-name', g.name));
       t.addEventListener('click', () => onTileClick(t));
@@ -294,11 +286,11 @@
 
     const bits = [];
     const played = typeof timeAgo === 'function' ? timeAgo(g.lastPlayed) : null;
-    bits.push(make('span', null, played ? `Last played ${played}` : 'Not played yet'));
+    bits.push(make('span', null, played ? `Last played ${played}` : 'Never played'));
     if (typeof SOURCE_LABEL !== 'undefined' && SOURCE_LABEL[g.source]) bits.push(make('span', `couch-chip ${g.source}`, SOURCE_LABEL[g.source]));
     if (state.favorites.has(g.id)) {
       const f = make('span', 'couch-chip fav');
-      f.innerHTML = `${icon('star', SVG.star)}<span>Favorite</span>`;
+      f.innerHTML = `${svg('star-filled', 16)}<span>Favorite</span>`;
       bits.push(f);
     }
     const mods = modsFor(g.id);
@@ -306,6 +298,7 @@
       const installed = mods.filter((m) => m.installedVersion).length;
       bits.push(make('span', 'couch-chip mods', `${mods.length} mod${mods.length > 1 ? 's' : ''}${installed ? `, ${installed} installed` : ''}`));
     }
+    if (state.running.has(g.id)) bits.push(make('span', 'couch-chip running', 'Running'));
     if (g.missing) bits.push(make('span', 'couch-chip warn', 'File missing'));
     metaEl.replaceChildren(...bits);
     renderHints();
@@ -358,9 +351,13 @@
   }
   function renderPlay() {
     const g = focusedGame();
+    const running = !!g && state.running.has(g.id);
     const glyph = pad?.connected ? pad.glyph('a') : kbd('Enter');
-    playEl.innerHTML = `<span class="couch-play-glyph">${glyph}</span><span>Play</span>`;
-    playEl.disabled = !g;
+    playEl.innerHTML = running
+      ? '<span class="run-dot"></span><span>Running</span>'
+      : `<span class="couch-play-glyph">${glyph}</span><span>Play</span>`;
+    playEl.classList.toggle('running', running);
+    playEl.disabled = !g || running || !!g.missing;
   }
   function renderHints() {
     if (!root) return;
@@ -373,10 +370,10 @@
         hint(pad.glyph('dpad'), 'Move'),
         hint(pad.glyph('a'), 'Play', 'confirm'),
         hint(pad.glyph('y'), fav ? 'Unfavorite' : 'Favorite', 'favorite'),
-        hint(pad.glyph('lb') + pad.glyph('rb'), 'Skip', null),
+        hint(pad.glyph('lb') + pad.glyph('rb'), 'Page', null),
       );
       hintsR.replaceChildren(hint(pad.glyph('b'), 'Exit couch mode', 'back', 'exit'));
-      padEl.innerHTML = `${icon('gamepad', SVG.pad)}<span>${pad.style === 'playstation' ? 'PlayStation' : 'Xbox'} controller</span>`;
+      padEl.innerHTML = `${svg('gamepad', 22)}<span>${pad.style === 'playstation' ? 'PlayStation' : 'Xbox'} controller</span>`;
       padEl.hidden = false;
     } else {
       hintsL.replaceChildren(
@@ -417,7 +414,7 @@
       case 'tab-right': case 'page-right': return row && moveH(Math.max(1, visibleCount(row) - 1));
       case 'home': return row && moveH(-row.col);
       case 'end': return row && moveH(row.games.length - 1 - row.col);
-      case 'confirm': { const g = focusedGame(); if (g) launch(g.id); return; }
+      case 'confirm': { const g = focusedGame(); if (g && !state.running.has(g.id)) launch(g.id); return; }
       case 'favorite': return toggleFav();
       case 'back': return close();
     }
@@ -431,7 +428,8 @@
   // ---------- open / close ----------
   function open() {
     if (C.open) return;
-    if (document.getElementById('modalBack')?.hidden === false) return; // finish the add/edit dialog first
+    // only from the library or the details page: a dialog, menu, drawer or the add/edit modal finishes first
+    if (pad && !['library', 'gamepage'].includes(String(pad.context).split('#')[0])) return;
     build();
     C.open = true;
     document.activeElement?.blur?.();
@@ -486,8 +484,8 @@
   };
   // Capture phase on window: runs before renderer.js's document listener, which never sees keys while couch is open.
   window.addEventListener('keydown', (e) => {
-    if (!C.open) return;
-    e.stopPropagation();
+    if (!C.open || (pad && pad.context !== 'couch')) return;
+    e.stopImmediatePropagation();
     const a = KEYS[e.key];
     if (!a || e.ctrlKey || e.altKey || e.metaKey) return;
     e.preventDefault();
@@ -499,14 +497,13 @@
   // ---------- toolbar button ----------
   function addButton() {
     if (document.getElementById('couchBtn')) return;
-    const b = make('button', 'btn ghost couch-toggle');
+    const b = make('button', 'btn secondary couch-toggle');
     b.id = 'couchBtn';
     b.type = 'button';
-    b.title = 'Couch mode (F11, or View + Menu on a controller)';
-    b.innerHTML = `${icon('tv', SVG.tv)}<span>Couch mode</span>`;
+    b.dataset.tip = 'Fullscreen, controller-friendly view (F11, or View + Menu on a controller)';
+    b.innerHTML = `${svg('tv', 16)}<span>Couch mode</span>`;
     b.addEventListener('click', open);
-    const bar = document.getElementById('toolbar') || document.getElementById('titlebar');
-    bar?.append(b);
+    document.getElementById('toolbar')?.append(b);
   }
   addButton();
 
@@ -516,6 +513,7 @@
     open, close, toggle,
     get isOpen() { return C.open; },
     act, // drive it directly (tests)
+    syncRunning() { if (C.open) { renderPlay(); updateInfo(); } },
     libraryLoaded(lib) {
       C.dirty = true;
       if (!C.startChecked) {

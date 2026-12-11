@@ -1,7 +1,7 @@
 // Game details page. Opens over the library (#gameView) for one game; the library stays
 // rendered underneath so closing it keeps the selection and scroll position.
 // Uses globals from renderer.js: state, lp, el, launch, select, toggleFavorite, showModsFor,
-// heroUrls, logoUrls, coverUrls, firstLoading, timeAgo, fmtSize, hue, SOURCE_LABEL.
+// heroUrls, logoUrls, coverUrls, firstLoading, timeAgo, fmtSize, hue, SOURCE_LABEL, setPlayButton.
 (() => {
   const view = document.getElementById('gameView');
   if (!view) return;
@@ -12,23 +12,14 @@
   const game = () => state.games.find((g) => g.id === gp.id);
 
   // ---------- small helpers ----------
-  function ico(name, fallback) {
-    const s = el('span', 'gp-ico');
-    try {
-      const r = window.icon?.(name);
-      if (r instanceof Node) { s.append(r); return s; }
-      if (typeof r === 'string' && r.trim()) { s.innerHTML = r; return s; } // our own design-system SVG
-    } catch {}
-    if (!fallback) return null;
-    s.textContent = fallback;
-    return s;
-  }
-  function button(cls, label, iconName, fallback, onClick) {
+  // button(cls, label, iconName, onClick, tip): icon-only buttons get the tip as their aria-label
+  function button(cls, label, iconName, onClick, tip) {
     const b = el('button', `btn ${cls}`);
     b.type = 'button';
-    const i = ico(iconName, fallback);
-    if (i) b.append(i);
+    if (iconName) b.append(icon(iconName, 18));
     if (label) b.append(el('span', null, label));
+    if (tip) b.dataset.tip = tip;
+    if (!label && tip) b.setAttribute('aria-label', tip);
     b.addEventListener('click', onClick);
     return b;
   }
@@ -73,7 +64,7 @@
         const a = el('a', 'gp-link');
         a.tabIndex = 0;
         a.setAttribute('role', 'link');
-        a.title = u.href;
+        a.dataset.tip = u.href;
         a.addEventListener('click', (e) => { e.preventDefault(); lp.openUrl(u.href); });
         cleanInto(n, a);
         if (a.childNodes.length) out.append(a);
@@ -131,11 +122,21 @@
     view.classList.add('gp-enter');
     view.focus({ preventScroll: true });
     loadDetails(false);
+    // the page owns the controller while it's open (see the input section below)
+    if (!padRelease) padRelease = UI.padScope('gamepage', {
+      confirm: playNow,
+      back: close,
+      favorite: () => toggleFavorite().then(updateFav),
+      up: () => refs.scroll?.scrollBy({ top: -160, behavior: 'smooth' }),
+      down: () => refs.scroll?.scrollBy({ top: 160, behavior: 'smooth' }),
+    });
   }
 
   function close() {
     if (view.hidden) return;
     closeLightbox();
+    padRelease?.();
+    padRelease = null;
     gp.token++;
     clearInterval(gp.modsTimer);
     view.hidden = true;
@@ -156,8 +157,8 @@
     const hero = el('header', `gp-hero${g.source === 'steam' ? '' : ' compact'}`);
     refs.heroBg = el('div', 'gp-hero-bg');
     const shade = el('div', 'gp-hero-shade');
-    const back = button('gp-back', 'Library', 'arrow-left', '‹', close);
-    back.title = 'Back to library (Esc)';
+    const back = button('gp-back', 'Library', 'arrow-left', close, 'Back to library (Esc)');
+    back.dataset.tipPos = 'bottom';
 
     const content = el('div', 'gp-hero-content');
     refs.brand = el('div', 'gp-brand');
@@ -175,19 +176,13 @@
 
     refs.meta = el('div', 'gp-meta');
     const actions = el('div', 'gp-actions');
-    const play = button('play gp-play', 'Play', 'play', '▶︎', async () => { await launch(gp.id); refreshLocal(); });
-    play.disabled = !!g.missing;
-    refs.fav = button('icon gp-fav', '', null, null, async () => { await toggleFavorite(); updateFav(); });
-    const folder = button('icon', '', 'folder', '', () => lp.openFolder(gp.id));
-    if (!folder.querySelector('.gp-ico')) { folder.classList.replace('icon', 'glass'); folder.append(el('span', null, 'Open folder')); }
-    folder.title = 'Open install folder';
+    refs.play = button('play gp-play', '', null, playNow);
+    syncRunning();
+    refs.fav = button('icon gp-fav', '', 'star', async () => { await toggleFavorite(); updateFav(); }, 'Add to favorites');
+    const folder = button('icon', '', 'folder', () => lp.openFolder(gp.id), 'Open install folder');
     folder.disabled = !g.installDir || (g.source === 'custom' && g.missing);
-    actions.append(play, refs.fav, folder);
-    if (g.source === 'steam') {
-      const store = button('glass', 'Steam page', 'external', '', () => lp.openSteam(gp.id, 'store'));
-      store.title = 'Open the store page in Steam';
-      actions.append(store);
-    }
+    actions.append(refs.play, refs.fav, folder);
+    if (g.source === 'steam') actions.append(button('glass', 'Store page', 'external-link', () => lp.openSteam(gp.id, 'store'), 'Open the store page in Steam'));
     content.append(refs.brand, refs.meta, actions);
     hero.append(refs.heroBg, shade, back, content);
 
@@ -225,9 +220,24 @@
   function updateFav() {
     if (!refs.fav) return;
     const on = state.favorites.has(gp.id);
-    refs.fav.replaceChildren(ico(on ? 'star-filled' : 'star', on ? '★' : '☆'));
+    refs.fav.replaceChildren(icon(on ? 'star-filled' : 'star', 18));
     refs.fav.classList.toggle('on', on);
-    refs.fav.title = on ? 'Remove from favorites' : 'Add to favorites';
+    refs.fav.dataset.tip = on ? 'Remove from favorites' : 'Add to favorites';
+    refs.fav.setAttribute('aria-label', refs.fav.dataset.tip);
+    refs.fav.setAttribute('aria-pressed', on);
+  }
+
+  // Play mirrors the library hero: disabled "Running" while the game is open, live via lp.onRunning.
+  function syncRunning() {
+    const g = game();
+    if (!g || !refs.play) return;
+    setPlayButton(refs.play, state.running.has(g.id), !g.missing);
+  }
+  async function playNow() {
+    const g = game();
+    if (!g || state.running.has(g.id) || g.missing) return;
+    await launch(g.id);
+    refreshLocal();
   }
 
   // ---------- hero art ----------
@@ -270,7 +280,7 @@
   function linkBtn(text, onClick, title) {
     const b = el('button', 'gp-linkbtn', text);
     b.type = 'button';
-    if (title) b.title = title;
+    if (title) b.dataset.tip = title;
     b.addEventListener('click', onClick);
     return b;
   }
@@ -284,7 +294,7 @@
     const size = fmtSize(g.size);
     if (size) dl.append(row('Size on disk', size));
     if (g.installDir) {
-      const b = linkBtn('', () => lp.openFolder(g.id), 'Open folder');
+      const b = linkBtn('', () => lp.openFolder(g.id), 'Open install folder');
       b.classList.add('gp-path');
       // allow line breaks only after path separators
       g.installDir.split(/(?<=[\\/])/).forEach((part, i) => { if (i) b.append(el('wbr')); b.append(part); });
@@ -328,8 +338,8 @@
 
   function renderError(msg) {
     const box = el('div', 'gp-error');
-    box.append(el('h3', null, 'Couldn’t load store info'), el('p', null, msg || 'Something went wrong.'));
-    box.append(button('ghost', 'Try again', 'refresh', '', () => { renderLoading(); loadDetails(true); }));
+    box.append(el('h3', null, 'Couldn’t load store info'), el('p', null, msg || 'Check your connection and try again.'));
+    box.append(button('secondary', 'Try again', 'refresh', () => { renderLoading(); loadDetails(true); }));
     refs.main.replaceChildren(box);
     refs.infoCard.hidden = true;
   }
@@ -355,8 +365,9 @@
     const s = r.store;
     const sections = [];
     if (r.stale) {
-      const note = el('div', 'gp-note', `Showing info saved ${timeAgo(r.savedAt) || 'earlier'}. ${r.staleReason || ''}`.trim());
-      note.append(linkBtn('Retry', () => loadDetails(true)));
+      const note = el('div', 'gp-note');
+      note.append(icon('alert', 16), el('span', null, `Offline. Showing info saved ${timeAgo(r.savedAt) || 'earlier'}.${r.staleReason ? ` ${r.staleReason}` : ''}`));
+      note.append(linkBtn('Try again', () => loadDetails(true)));
       sections.push(note);
     }
     if (s) {
@@ -422,7 +433,7 @@
     gp.shots.slice(0, SHOT_LIMIT).forEach((s, i) => {
       const b = el('button', 'gp-shot');
       b.type = 'button';
-      b.title = 'View screenshot';
+      b.setAttribute('aria-label', `Screenshot ${i + 1} of ${gp.shots.length}`);
       const img = fadeImg(s.thumb);
       img.loading = 'lazy';
       b.append(img);
@@ -443,7 +454,7 @@
       const item = el(url ? 'button' : 'div', 'gp-news-item');
       if (url) {
         item.type = 'button';
-        item.title = 'Open in browser';
+        item.dataset.tip = 'Open in your browser';
         item.addEventListener('click', () => lp.openUrl(url.href));
       }
       const meta = el('div', 'gp-news-meta', [n.date ? fmtDate(n.date) : '', n.feed].filter(Boolean).join(' · '));
@@ -502,12 +513,10 @@
       lb.root.setAttribute('role', 'dialog');
       lb.root.setAttribute('aria-label', 'Screenshot viewer');
       lb.stage = el('div', 'gp-lb-stage');
-      lb.prev = button('gp-lb-nav prev', '', 'chevron-left', '‹', (e) => { e.stopPropagation(); stepLightbox(-1); });
-      lb.next = button('gp-lb-nav next', '', 'chevron-right', '›', (e) => { e.stopPropagation(); stepLightbox(1); });
-      lb.close = button('gp-lb-close', '', 'close', '✕︎', (e) => { e.stopPropagation(); closeLightbox(); });
-      lb.prev.title = 'Previous (←)';
-      lb.next.title = 'Next (→)';
-      lb.close.title = 'Close (Esc)';
+      lb.prev = button('gp-lb-nav prev', '', 'chevron-left', (e) => { e.stopPropagation(); stepLightbox(-1); }, 'Previous (←)');
+      lb.next = button('gp-lb-nav next', '', 'chevron-right', (e) => { e.stopPropagation(); stepLightbox(1); }, 'Next (→)');
+      lb.close = button('gp-lb-close', '', 'x', (e) => { e.stopPropagation(); closeLightbox(); }, 'Close (Esc)');
+      lb.root.setAttribute('aria-modal', 'true');
       lb.count = el('div', 'gp-lb-count');
       lb.root.append(lb.stage, lb.prev, lb.next, lb.close, lb.count);
       lb.root.addEventListener('click', (e) => { if (e.target === lb.root || e.target === lb.stage) closeLightbox(); });
@@ -515,6 +524,8 @@
     if (!lb.root.isConnected) document.body.append(lb.root);
     lb.root.hidden = false;
     showShot(i);
+    lb.close.focus({ preventScroll: true });
+    if (!lbRelease) lbRelease = UI.padScope('lightbox', { left: () => stepLightbox(-1), right: () => stepLightbox(1), back: closeLightbox });
   }
   function showShot(i) {
     const n = gp.shots.length;
@@ -529,57 +540,52 @@
     for (const d of [1, -1]) new Image().src = gp.shots[(lb.index + d + n) % n].full; // preload neighbours
   }
   function stepLightbox(d) { if (lbOpen()) showShot(lb.index + d); }
-  function closeLightbox() { if (lb) { lb.root.hidden = true; lb.stage.replaceChildren(); } }
+  function closeLightbox() {
+    if (lb) { lb.root.hidden = true; lb.stage.replaceChildren(); }
+    lbRelease?.();
+    lbRelease = null;
+  }
   const lbOpen = () => !!(lb && !lb.root.hidden && lb.root.isConnected);
 
   // ---------- entry points into the page ----------
-  function injectDetailsButton() {
-    const play = document.getElementById('playBtn');
-    if (!play || document.getElementById('detailsBtn')) return;
-    const b = button('glass gp-details-btn', 'Details', 'info', '', () => state.selectedId && open(state.selectedId));
-    b.id = 'detailsBtn';
-    b.title = 'Game details (Space)';
-    play.after(b);
-    const sync = () => { b.disabled = play.disabled; };
-    new MutationObserver(sync).observe(play, { attributes: true, attributeFilter: ['disabled'] });
-    sync();
-  }
-  injectDetailsButton();
+  // (the hero's Details button is wired in renderer.js)
   for (const id of ['heroTitle', 'heroLogo']) {
     const t = document.getElementById(id);
     if (!t) continue;
     t.classList.add('gp-hero-link');
-    t.title = 'Game details';
+    t.dataset.tip = 'Game details';
     t.addEventListener('click', () => state.selectedId && open(state.selectedId));
   }
 
   // Sidebar navigation leaves the page.
   document.addEventListener('click', (e) => { if (isOpen() && e.target.closest?.('.nav-item')) close(); }, true);
 
+  // ---------- input ----------
+  // The page and the lightbox each push a gamepad context (UI.padScope) while open. Keys are only
+  // handled when that context is on top, so a menu, dialog or couch mode above them keeps its input.
+  let padRelease = null, lbRelease = null;
   const typingIn = (a) => a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable);
-  const dialogOpen = () => {
-    const m = document.getElementById('modalBack');
-    return (m && !m.hidden) || !!document.querySelector('dialog[open]');
-  };
 
   // Capture phase so we run before renderer.js' library shortcuts.
   window.addEventListener('keydown', (e) => {
     if (lbOpen()) {
+      if (lbRelease && !lbRelease.owns()) return;
       e.stopImmediatePropagation();
       if (e.key === 'ArrowLeft') { e.preventDefault(); stepLightbox(-1); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); stepLightbox(1); }
       else if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); closeLightbox(); }
+      else if (e.key === 'Tab') { e.preventDefault(); lb.close.focus(); }
       return;
     }
     const active = document.activeElement;
     if (isOpen()) {
-      if (dialogOpen()) return;
+      if (padRelease && !padRelease.owns()) return;
       e.stopImmediatePropagation();
       if (typingIn(active)) return;
       const onControl = active && active !== view && active.closest?.('button, a, [role="link"]');
       const sc = refs.scroll;
       if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'BrowserBack') { e.preventDefault(); close(); }
-      else if (e.key === 'Enter' && !onControl) { e.preventDefault(); launch(gp.id).then(refreshLocal); }
+      else if (e.key === 'Enter' && !onControl) { e.preventDefault(); playNow(); }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sc.scrollBy({ top: e.key === 'ArrowDown' ? 120 : -120, behavior: 'smooth' }); }
       else if (e.key === 'PageDown' || e.key === 'PageUp' || (e.key === ' ' && !onControl)) {
         e.preventDefault();
@@ -588,50 +594,21 @@
       else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); sc.scrollTo({ top: e.key === 'Home' ? 0 : sc.scrollHeight, behavior: 'smooth' }); }
       return;
     }
-    // library: Space opens details for the selected game
-    if (e.key === ' ' && !e.ctrlKey && !e.altKey && !e.metaKey && !dialogOpen() && state.filter !== 'mods' && state.selectedId) {
-      if (typingIn(active) || (active && active !== document.body && !active.classList?.contains('card'))) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      open(state.selectedId);
-    }
+    // library: Space opens details for the selected game (only when the grid has focus)
+    if (e.key !== ' ' || e.ctrlKey || e.altKey || e.metaKey) return;
+    if ((window.gamepad && window.gamepad.context !== 'library') || state.filter === 'mods' || state.filter === 'settings' || !state.selectedId) return;
+    if (typingIn(active) || (active && active !== document.body && !active.closest?.('#grid'))) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    open(state.selectedId);
   }, true);
 
   // Mouse "back" button.
   window.addEventListener('mouseup', (e) => {
     if (e.button !== 3) return;
     if (lbOpen()) { e.preventDefault(); closeLightbox(); }
-    else if (isOpen()) { e.preventDefault(); close(); }
+    else if (isOpen() && (!padRelease || padRelease.owns())) { e.preventDefault(); close(); }
   });
 
-  // Controller: X opens details from the library; on the page A plays, B goes back,
-  // Y favorites, up/down scroll; in the lightbox left/right browse and B closes.
-  // (renderer.js skips its own polling while the page is open.)
-  const held = {};
-  function pollPad() {
-    const pad = [...(navigator.getGamepads?.() || [])].find(Boolean);
-    if (pad && document.hasFocus() && !dialogOpen()) {
-      const ay = pad.axes[1] || 0, ax = pad.axes[0] || 0;
-      const b = (i) => !!pad.buttons[i]?.pressed;
-      const input = { a: b(0), b: b(1), x: b(2), y: b(3), up: b(12) || ay < -0.5, down: b(13) || ay > 0.5, left: b(14) || ax < -0.5, right: b(15) || ax > 0.5 };
-      const pressed = (k) => input[k] && !held[k];
-      if (lbOpen()) {
-        if (pressed('left')) stepLightbox(-1);
-        if (pressed('right')) stepLightbox(1);
-        if (pressed('b')) closeLightbox();
-      } else if (isOpen()) {
-        if (pressed('b')) close();
-        else if (pressed('a')) launch(gp.id).then(refreshLocal);
-        else if (pressed('y')) toggleFavorite().then(updateFav);
-        if (input.up || input.down) refs.scroll?.scrollBy({ top: input.down ? 14 : -14 });
-      } else if (pressed('x') && state.filter !== 'mods' && state.selectedId) {
-        open(state.selectedId);
-      }
-      Object.assign(held, input);
-    }
-    requestAnimationFrame(pollPad);
-  }
-  requestAnimationFrame(pollPad);
-
-  window.gamePage = { open, close, isOpen };
+  window.gamePage = { open, close, isOpen, syncRunning };
 })();
