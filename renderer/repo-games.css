@@ -22,3 +22,8 @@
 @media (prefers-reduced-motion: reduce) { .rg-bar.indeterminate > i { animation: none; width: 100%; opacity: .5; } }
 
 .pill.repo { background: var(--accent-soft); color: var(--accent-2); }
+
+/* sidebar update button (renderer/updater.js) */
+#updateBox { display: flex; flex-direction: column; gap: 6px; }
+#updateBox[hidden] { display: none; }
+#updateBox .rg-bar[hidden] { display: none; }

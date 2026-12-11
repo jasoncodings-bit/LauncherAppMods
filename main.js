@@ -414,9 +414,20 @@ function startApp() {
     getGames: () => [...library.values()], defaultModRepo: DEFAULT_MOD_REPO,
   });
   if (primary) app.whenReady().then(createWindow).then(() => extras.start());
+  if (primary) updater.init({ getWin: () => win, headers: () => githubAuth.headers(), log });
 }
 
-if (process.argv.includes('--uninstall') && app.isPackaged) {
+const updater = require('./lib/updater');
+const applyAt = process.argv.indexOf('--apply-update');
+
+if (applyAt > 0 && app.isPackaged) {
+  // We're the new version, started from a temp folder by the old one (lib/updater.js).
+  const target = process.argv[applyAt + 1];
+  const oldPid = parseInt(process.argv[applyAt + 2], 10) || 0;
+  app.whenReady()
+    .then(() => (target && path.isAbsolute(target) ? updater.apply(target, oldPid, installer) : null))
+    .finally(() => app.exit(0));
+} else if (process.argv.includes('--uninstall') && app.isPackaged) {
   app.whenReady()
     .then(() => installer.uninstall({ dataDir: app.getPath('userData') }))
     .finally(() => app.exit(0));

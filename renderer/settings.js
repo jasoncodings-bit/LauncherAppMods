@@ -229,6 +229,13 @@ function buildSettings() {
         setGroup('Mods', repoRow, tokenRow),
         setGroup('About',
           setRow('Launchpad version', null, r.version),
+          (() => {
+            const status = el('div', 'set-path', 'Launchpad checks for updates when it starts and every few hours.');
+            const btn = setButton('Check for updates', 'secondary', () => UpdaterUI.checkNow(status, btn));
+            const row = setRow('Updates', 'New versions come from the Launchpad releases on GitHub. Your settings and games are kept.', btn);
+            row.querySelector('.set-text').append(status);
+            return row;
+          })(),
           setRow('Electron version', null, r.electron),
           dataRow,
           setRow('Reset Launchpad', 'Clears settings, favorites, play history and the games you added yourself. Installed games and mod files are left alone.', setButton('Reset all data…', 'secondary danger', resetAll)),

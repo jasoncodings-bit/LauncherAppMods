@@ -1,6 +1,6 @@
 {
   "name": "launchpad",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Custom game launcher for Steam, Epic and any game on your PC",
   "main": "main.js",
   "scripts": {

@@ -36,6 +36,14 @@ contextBridge.exposeInMainWorld('api', {
     setToken: (token) => ipcRenderer.invoke('github:setToken', token),
     clearToken: () => ipcRenderer.invoke('github:clearToken'),
   },
+  // auto-update (lib/updater.js)
+  update: {
+    check: () => ipcRenderer.invoke('update:check'),
+    download: () => ipcRenderer.invoke('update:download'),
+    state: () => ipcRenderer.invoke('update:state'),
+    onAvailable: (fn) => ipcRenderer.on('update:available', (_e, u) => fn(u)),
+    onProgress: (fn) => ipcRenderer.on('update:progress', (_e, p) => fn(p)),
+  },
   // the user's own games from the repo (lib/repo-games.js)
   getRepoGames: (force) => ipcRenderer.invoke('getRepoGames', force),
   installRepoGame: (id) => ipcRenderer.invoke('installRepoGame', id),
