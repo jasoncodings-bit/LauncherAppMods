@@ -1,0 +1,12 @@
+{
+  "name": "Zombie Cure",
+  "description": "A big People Playground expansion: a Zombie Cure syringe, Regrowth and Petrification syringes, the Vat regrowth machine, an X-ray Monitor, corpse decay, oxygen and suffocation, structural integrity, soft-shadow lighting, a custom human editor, new tools and a performance overhaul.\nEverything new is in the Extra tab of the spawn menu, and every setting is in the game's Settings menu under Extra.",
+  "game": "People Playground",
+  "steamAppId": 1118200,
+  "version": "1.0.0",
+  "category": "Overhaul",
+  "tags": ["zombies", "syringes", "machines", "tools", "performance"],
+  "loader": "BepInEx5",
+  "installPath": "BepInEx/plugins",
+  "files": ["ZombieCure.dll"]
+}
