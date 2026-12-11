@@ -9,7 +9,7 @@ const path = require('path');
 
 const root = path.join(__dirname, '..');
 const electronDist = path.join(root, 'node_modules', 'electron', 'dist');
-const out = path.join(root, 'release', 'Launchpad');
+const out = process.argv[2] ? path.resolve(process.argv[2]) : path.join(root, 'release', 'Launchpad');
 const APP_FILES = ['package.json', 'main.js', 'preload.js', 'renderer', 'lib', path.join('build', 'icon.ico')];
 
 if (!fs.existsSync(path.join(electronDist, 'electron.exe'))) {

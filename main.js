@@ -381,10 +381,30 @@ ipcMain.handle('setFullscreen', (_e, on) => {
 });
 
 
-const primary = shellFeatures.init({
-  getWin: () => win, loadData, saveData, launch, getSteamPath,
-  getGames: () => [...library.values()], defaultModRepo: DEFAULT_MOD_REPO,
-});
-if (primary) app.whenReady().then(createWindow).then(() => extras.start());
+// One-click setup (lib/installer.js): a downloaded copy offers to install itself;
+// `--uninstall` is what Windows runs from Settings → Apps.
+const installer = require('./lib/installer');
+app.setAppUserModelId(installer.APP_ID);
+
+function startApp() {
+  const primary = shellFeatures.init({
+    getWin: () => win, loadData, saveData, launch, getSteamPath,
+    getGames: () => [...library.values()], defaultModRepo: DEFAULT_MOD_REPO,
+  });
+  if (primary) app.whenReady().then(createWindow).then(() => extras.start());
+}
+
+if (process.argv.includes('--uninstall') && app.isPackaged) {
+  app.whenReady()
+    .then(() => installer.uninstall({ dataDir: app.getPath('userData') }))
+    .finally(() => app.exit(0));
+} else if (installer.shouldOffer(loadData)) {
+  app.whenReady()
+    .then(() => installer.offer({ loadData, saveData }))
+    .then((installed) => (installed ? app.exit(0) : startApp()))
+    .catch(() => startApp());
+} else {
+  startApp();
+}
 app.on('before-quit', () => extras.flush());
 app.on('window-all-closed', () => app.quit());
