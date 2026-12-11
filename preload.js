@@ -30,4 +30,11 @@ contextBridge.exposeInMainWorld('api', {
   },
   onRunning: (cb) => ipcRenderer.on('running', (_e, ids) => cb(ids)),
   onGameUpdate: (cb) => ipcRenderer.on('gameUpdate', (_e, u) => cb(u)),
+  // mod manager
+  setModEnabled: (id, enabled) => ipcRenderer.invoke('setModEnabled', id, enabled),
+  getInstalledMods: (gameId) => ipcRenderer.invoke('getInstalledMods', gameId),
+  setPluginEnabled: (gameId, rel, enabled) => ipcRenderer.invoke('setPluginEnabled', gameId, rel, enabled),
+  openBepInEx: (gameId, what) => ipcRenderer.invoke('openBepInEx', gameId, what),
+  removeBepInEx: (gameId) => ipcRenderer.invoke('removeBepInEx', gameId),
+  getModReadme: (id) => ipcRenderer.invoke('getModReadme', id),
 });

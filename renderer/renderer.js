@@ -136,6 +136,7 @@ function render() {
     document.querySelector(`[data-count="${f}"]`).textContent = n || '';
   }
   document.querySelector('[data-count="mods"]').textContent = state.mods?.length || '';
+  ModsUI.updateBadge();
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.filter === state.filter));
 
   const modsMode = state.filter === 'mods';
@@ -204,6 +205,7 @@ function makeCard(g) {
   play.dataset.tip = 'Play';
   play.addEventListener('click', (e) => { e.stopPropagation(); select(g.id); launch(g.id); });
   art.append(play);
+  ModsUI.decorateCard(art, g);
 
   card.append(art, el('div', 'card-name', g.name));
   card.addEventListener('click', () => select(g.id));
@@ -261,14 +263,8 @@ async function renderHero() {
   const size = fmtSize(g.size);
   if (size) pills.push(el('span', null, `· ${size}`));
   if (g.missing) pills.push(el('span', 'pill warn', 'File missing'));
-  const modsFor = (state.mods || []).filter((m) => m.gameId === g.id);
-  if (modsFor.length) {
-    const installed = modsFor.filter((m) => m.installedVersion).length;
-    const b = el('button', 'pill mods');
-    b.append(icon('puzzle', 13), el('span', null, `${modsFor.length} mod${modsFor.length > 1 ? 's' : ''}${installed ? ` · ${installed} installed` : ''}`));
-    b.addEventListener('click', () => showModsFor(g.id));
-    pills.push(b);
-  }
+  const modsPill = ModsUI.heroPill(g); // available / installed / updates for this game
+  if (modsPill) pills.push(modsPill);
   meta.replaceChildren(...pills);
 
   const fav = state.favorites.has(g.id);
@@ -406,6 +402,7 @@ async function loadMods(showToast = false) {
   const r = await lp.getMods();
   state.modsLoading = false;
   state.modsRepo = r.repo || state.modsRepo;
+  ModsUI.onModsLoaded(r);
   if (r.ok) {
     state.mods = r.mods;
     if (showToast) toast(`Found ${r.mods.length} mod${r.mods.length === 1 ? '' : 's'}`);
@@ -432,6 +429,7 @@ function renderModGameOptions() {
   const sel = $('#modGame');
   const games = new Map();
   for (const m of state.mods || []) if (!m.broken) games.set(m.gameId || `name:${m.gameName}`, m.gameName);
+  for (const [id, name] of ModsUI.extraGames()) if (!games.has(id)) games.set(id, name);
   const opts = [['', 'All games'], ...[...games].sort((a, b) => a[1].localeCompare(b[1]))];
   if (state.modGame && !games.has(state.modGame)) {
     const g = state.games.find((x) => x.id === state.modGame);
@@ -453,6 +451,7 @@ function renderMods() {
 
   renderModGameOptions();
   $('#modsRefresh').disabled = state.modsLoading;
+  if (ModsUI.renderTab()) return; // Installed tab
 
   const q = state.modQuery.trim().toLowerCase();
   const list = (state.mods || [])
@@ -475,6 +474,7 @@ function renderMods() {
 function makeModCard(m) {
   const card = el('div', 'mod-card');
   const game = state.games.find((g) => g.id === m.gameId);
+  card.addEventListener('click', (e) => { if (!e.target.closest('button, a')) ModsUI.openDetails(m.id); });
 
   // thumbnail: the mod's own image, else the game's art
   const thumb = el('div', 'mod-thumb');
@@ -489,7 +489,10 @@ function makeModCard(m) {
     thumb.append(img);
   } else fallback();
   if (m.category) thumb.append(el('span', 'mod-cat', m.category));
-  if (m.installedVersion) thumb.append(el('span', 'mod-installed-badge', 'Installed'));
+  if (m.installedVersion) {
+    const update = m.version && m.installedVersion !== m.version;
+    thumb.append(el('span', `mod-installed-badge${m.disabled ? ' off' : update ? ' update' : ''}`, m.disabled ? 'Disabled' : update ? 'Update available' : 'Installed'));
+  }
 
   const body = el('div', 'mod-body');
 
@@ -565,6 +568,7 @@ async function modAction(m, kind) {
   state.busyMods.delete(m.id);
   if (r.ok) {
     state.mods = r.mods;
+    ModsUI.refreshInstalled();
     toast(kind === 'uninstall' ? `${m.name} uninstalled`
       : r.bepinex ? `BepInEx set up and ${m.name} installed for ${m.gameName}`
       : `${m.name} installed for ${m.gameName}`);

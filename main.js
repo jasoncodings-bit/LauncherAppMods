@@ -259,6 +259,8 @@ async function launch(id) {
 // Repo layout: any folder containing a mod.json is a mod. Every other file in that
 // folder (except the preview image and README) gets copied into the game's folder.
 let modsCache = new Map();
+const modsExt = require('./lib/mods-manager');
+const modsOffline = require('./lib/mods-cache').createModsCache(app);
 const GH_HEADERS = { 'User-Agent': 'Launchpad-Launcher', Accept: 'application/vnd.github+json' };
 
 async function ghJson(url) {
@@ -297,6 +299,7 @@ function decorateMods() {
       gameId: g ? g.id : null,
       gameName: g ? g.name : m.game || (m.steamAppId ? `Steam app ${m.steamAppId}` : 'Unknown game'),
       installedVersion: data.mods[m.id] ? data.mods[m.id].version || '?' : null,
+      disabled: !!(data.mods[m.id] && data.mods[m.id].disabled),
       needsBepInEx: !m.broken && needsBepInEx(m),
       bepinexReady: !!(g && g.installDir && hasBepInEx(g.installDir)),
     };
@@ -329,6 +332,7 @@ async function fetchMods() {
           ? j.files.map(safeRel).filter(Boolean)
           : inDir.filter((f) => f !== image && !/^readme(\.\w+)?$/i.test(f));
         const missing = files.filter((f) => !inDir.includes(f));
+        const readme = inDir.find((f) => /^readme(\.md|\.markdown|\.txt)?$/i.test(f));
         return {
           id,
           name: j.name || path.posix.basename(dir),
@@ -344,6 +348,8 @@ async function fetchMods() {
           installPath: safeRel(j.installPath || ''),
           files,
           imageUrl: image ? raw(prefix + image) : null,
+          readmeUrl: readme ? raw(prefix + readme) : null,
+          baseUrl: raw(prefix),
           pageUrl: `https://github.com/${repo}/tree/${branch}/${dir === '.' ? '' : dir}`,
           link: /^https:\/\//i.test(j.link || '') ? j.link : '',
           error: missing.length ? `Missing files in repo: ${missing.join(', ')}` : '',
@@ -355,6 +361,7 @@ async function fetchMods() {
     })
   );
   modsCache = new Map(mods.map((m) => [m.id, m]));
+  modsOffline.saveList(repo, mods);
   return { repo, mods: decorateMods() };
 }
 
@@ -428,6 +435,7 @@ async function installBepInEx(dir) {
 }
 
 function removeModFiles(rec) {
+  rec = modsExt.removalLayout(rec); // a disabled mod's files are at <dest>.disabled
   for (const { dest, backup } of [...rec.files].reverse()) {
     try {
       fs.rmSync(dest, { force: true });
@@ -452,6 +460,7 @@ async function installMod(id) {
   }
 
   const data = loadData();
+  const wasDisabled = !!(data.mods[id] && data.mods[id].disabled);
   if (data.mods[id]) { // updating: take the old version out first
     removeModFiles(data.mods[id]);
     delete data.mods[id];
@@ -484,8 +493,9 @@ async function installMod(id) {
     if (e.code === 'EPERM' || e.code === 'EACCES') throw new Error('Windows blocked writing to the game folder.');
     throw e;
   }
-  data.mods[id] = { version: mod.version, gameId: game.id, files: written, installedAt: Date.now() };
+  data.mods[id] = { version: mod.version, gameId: game.id, files: written, installedAt: Date.now(), name: mod.name };
   saveData(data);
+  if (wasDisabled) try { modsExt.setModEnabled(id, false); } catch {} // an update keeps the mod switched off
   return { bepinex };
 }
 
@@ -503,12 +513,26 @@ const wrap = (fn) => async (...a) => {
 
 ipcMain.handle('getMods', async () => {
   try { return { ok: true, ...(await fetchMods()) }; }
-  catch (e) { return { ok: false, error: e.message || String(e), repo: loadData().settings.modRepo || DEFAULT_MOD_REPO }; }
+  catch (e) {
+    const repo = loadData().settings.modRepo || DEFAULT_MOD_REPO;
+    const cached = modsOffline.loadList(repo); // offline / rate-limited: show the last list we saw
+    if (cached) {
+      modsCache = new Map(cached.mods.map((m) => [m.id, m]));
+      return { ok: true, offline: true, cachedAt: cached.savedAt, error: e.message || String(e), repo, mods: decorateMods() };
+    }
+    return { ok: false, error: e.message || String(e), repo };
+  }
 });
 ipcMain.handle('installMod', (_e, id) => wrap(installMod)(id));
 ipcMain.handle('uninstallMod', (_e, id) => wrap(uninstallMod)(id));
 ipcMain.handle('openUrl', (_e, url) => {
   if (/^https:\/\//i.test(url)) shell.openExternal(url);
+});
+modsExt.register({
+  ipcMain, shell, loadData, saveData, isInside, hasBepInEx, decorateMods, cache: modsOffline,
+  getLibrary: () => library,
+  getMod: (id) => modsCache.get(id),
+  getRepo: () => loadData().settings.modRepo || DEFAULT_MOD_REPO,
 });
 
 // ---------- IPC ----------

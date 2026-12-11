@@ -7,6 +7,7 @@
   <title>Launchpad</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="settings.css" />
+  <link rel="stylesheet" href="mods-manager.css" />
 </head>
 <body>
   <header id="titlebar"><span class="brand-mark" data-icon="logo" data-size="14"></span><span class="brand-name">Launchpad</span></header>
@@ -86,11 +87,17 @@
             </div>
             <select id="modGame" title="Filter by game" aria-label="Filter by game" data-lead-icon="gamepad"><option value="">All games</option></select>
             <button id="modsRefresh" class="btn secondary" data-tip="Reload the mod list from GitHub"><span data-icon="refresh"></span><span>Refresh</span></button>
+            <button id="modsUpdateAll" class="btn primary" hidden><span data-icon="download"></span><span>Update all</span></button>
           </div>
+        </div>
+        <div id="modsTabs" class="mods-tabs">
+          <button type="button" data-tab="browse" class="active">Browse</button>
+          <button type="button" data-tab="installed">Installed <b></b></button>
         </div>
         <div id="modsWrap">
           <div id="modsGrid"></div>
           <div id="modsEmpty" hidden></div>
+          <div id="modsInstalled" hidden></div>
         </div>
       </section>
 
@@ -122,11 +129,17 @@
     </form>
   </div>
 
+  <div id="modDrawerBack" hidden>
+    <aside id="modDrawer" tabindex="-1" aria-label="Mod details"></aside>
+  </div>
+
   <div id="toast" role="status" aria-live="polite"></div>
   <script src="icons.js"></script>
   <script src="ui.js"></script>
   <script src="app-ui.js"></script>
   <script src="renderer.js"></script>
+  <script src="mods-markdown.js"></script>
+  <script src="mods-manager.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>
