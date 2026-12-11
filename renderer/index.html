@@ -6,6 +6,7 @@
         content="default-src 'self'; img-src 'self' file: data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
   <title>Launchpad</title>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="mods-manager.css" />
 </head>
 <body>
   <header id="titlebar"><span class="brand-dot"></span>Launchpad</header>
@@ -70,11 +71,17 @@
             <input id="modSearch" type="search" placeholder="Search mods…" autocomplete="off" spellcheck="false" />
             <select id="modGame"><option value="">All games</option></select>
             <button id="modsRefresh" class="btn ghost">Refresh</button>
+            <button id="modsUpdateAll" class="btn primary" hidden>Update all</button>
           </div>
+        </div>
+        <div id="modsTabs" class="mods-tabs">
+          <button type="button" data-tab="browse" class="active">Browse</button>
+          <button type="button" data-tab="installed">Installed <b></b></button>
         </div>
         <div id="modsWrap">
           <div id="modsGrid"></div>
           <div id="modsEmpty" hidden></div>
+          <div id="modsInstalled" hidden></div>
         </div>
       </section>
     </main>
@@ -101,7 +108,13 @@
     </form>
   </div>
 
+  <div id="modDrawerBack" hidden>
+    <aside id="modDrawer" tabindex="-1" aria-label="Mod details"></aside>
+  </div>
+
   <div id="toast"></div>
   <script src="renderer.js"></script>
+  <script src="mods-markdown.js"></script>
+  <script src="mods-manager.js"></script>
 </body>
 </html>
