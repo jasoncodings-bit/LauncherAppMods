@@ -707,7 +707,7 @@ document.addEventListener('keydown', (e) => {
 const pad = { held: {}, nextRepeat: {} };
 function pollGamepad(t) {
   const gp = [...navigator.getGamepads()].find(Boolean);
-  if (gp && $('#modalBack').hidden && document.hasFocus()) {
+  if (gp && $('#modalBack').hidden && document.hasFocus() && !window.gamePage?.isOpen()) {
     const modsMode = state.filter === 'mods' || state.filter === 'settings';
     const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
     const input = {

@@ -43,4 +43,5 @@ contextBridge.exposeInMainWorld('api', {
   openBepInEx: (gameId, what) => ipcRenderer.invoke('openBepInEx', gameId, what),
   removeBepInEx: (gameId) => ipcRenderer.invoke('removeBepInEx', gameId),
   getModReadme: (id) => ipcRenderer.invoke('getModReadme', id),
+  getGameDetails: (id, force) => ipcRenderer.invoke('getGameDetails', id, force),
 });
