@@ -1,0 +1,13 @@
+{
+  "name": "Custom Units MP",
+  "description": "Lets you use your custom units in online multiplayer. Your own faction bar shows up in online battles, and each custom unit (and its custom rider) is sent to the other player automatically, so it appears on both sides.\nA custom unit can only be placed once the other player has received it. Both players need this mod.",
+  "game": "Totally Accurate Battle Simulator",
+  "steamAppId": 508440,
+  "version": "1.0.0",
+  "category": "Multiplayer",
+  "tags": ["multiplayer", "online", "custom units", "unit creator"],
+  "loader": "BepInEx5",
+  "requires": "Both players need this mod",
+  "installPath": "BepInEx/plugins",
+  "files": ["CustomUnitsMP.dll"]
+}
