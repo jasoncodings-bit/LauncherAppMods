@@ -1,0 +1,12 @@
+{
+  "name": "Base List Scroll",
+  "description": "Makes the unit base list in the Unit Creator scrollable, so you can reach every base when the list is longer than the panel (for example with Zombie Base, which adds every unit base in the game).\nThe list also keeps the selected base in view.",
+  "game": "Totally Accurate Battle Simulator",
+  "steamAppId": 508440,
+  "version": "1.0.0",
+  "category": "UI",
+  "tags": ["unit creator", "scroll", "quality of life"],
+  "loader": "BepInEx5",
+  "installPath": "BepInEx/plugins",
+  "files": ["BaseListScroll.dll"]
+}
