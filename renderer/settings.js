@@ -179,7 +179,7 @@ function buildSettings() {
     r.repo.value = res.repo;
     state.modsRepo = res.repo;
     state.mods = null;
-    loadMods();
+    loadMods(true);
   };
   r.repoSave = setButton('Save', 'primary', () => saveRepo(r.repo.value.trim()));
   r.repoReset = setButton('Reset to default', 'secondary', () => saveRepo(''));
@@ -213,7 +213,7 @@ function buildSettings() {
     showMsg(r.tokenMsg, 'Token saved.');
     showTokenStatus(res);
     state.mods = null;
-    loadMods();
+    loadMods(true);
   };
   r.tokenSave = setButton('Save', 'primary', saveToken);
   r.tokenClear = setButton('Remove token', 'secondary danger', async () => {
