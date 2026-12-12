@@ -1,6 +1,5 @@
 // BepInEx config editor: every .cfg in a game's BepInEx\config folder, edited as a form
 // (switches, dropdowns, number and text fields) or as plain text.
-// Loaded after mods-manager.js; uses renderer.js globals (state, lp, el, $, toast, icon, confirmDialog).
 (function () {
   const s = {
     gameId: null,
@@ -21,6 +20,13 @@
   const dirty = () => s.edits.size > 0 || (s.text != null && s.file && s.text !== s.file.text);
   const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
   const game = () => state.games.find((g) => g.id === s.gameId);
+  // "MaxCorpseCount" or "max_corpse_count" reads as "Max corpse count"
+  const humanize = (key) => {
+    const words = String(key).replace(/[_.\-]+/g, ' ')
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+      .trim().split(/\s+/);
+    return words.map((w, i) => (/^[A-Z0-9]{2,}$/.test(w) ? w : i ? w.toLowerCase() : w[0].toUpperCase() + w.slice(1))).join(' ');
+  };
 
   function btn(label, cls, fn, opts = {}) {
     const b = el('button', `btn ${cls || ''}`.trim());
@@ -217,7 +223,7 @@
     top.append(meta);
 
     const bar = el('div', 'cfg-bar');
-    const tabs = el('div', 'cfg-tabs');
+    const tabs = el('div', 'segmented cfg-tabs');
     tabs.setAttribute('role', 'tablist');
     for (const [id, label] of [['form', 'Settings'], ['text', 'Text']]) {
       const t = el('button', `cfg-tab${s.mode === id ? ' active' : ''}`, label);
@@ -233,7 +239,7 @@
     }
     bar.append(tabs);
     if (s.mode === 'form') {
-      const search = el('input', 'cfg-search');
+      const search = el('input', 'input cfg-search');
       search.type = 'search';
       search.placeholder = 'Filter settings';
       search.value = s.query;
@@ -289,12 +295,15 @@
     const changed = s.edits.has(k);
     const r = el('div', `cfg-row${changed ? ' changed' : ''}`);
     const info = el('div', 'cfg-info');
-    const name = el('label', 'cfg-key', e.key);
+    const label = humanize(e.key);
+    const name = el('label', 'cfg-key', label);
+    if (label !== e.key) name.dataset.tip = e.key;
     const id = `cfg-${Math.random().toString(36).slice(2, 9)}`;
     name.htmlFor = id;
     info.append(name);
     if (e.description) info.append(el('p', 'cfg-desc', e.description));
     const facts = [];
+    if (label !== e.key) facts.push(e.key);
     if (e.type) facts.push(e.type);
     if (e.range) facts.push(`${e.range.min} to ${e.range.max}`);
     if (e.default != null) facts.push(`Default: ${e.default === '' ? '(empty)' : e.default}`);
@@ -327,13 +336,13 @@
         set(nowOn ? 'true' : 'false');
       });
     } else if (e.kind === 'enum') {
-      input = el('select', 'cfg-input');
+      input = el('select', 'input cfg-input');
       const opts = e.acceptable.includes(value) ? e.acceptable : [value, ...e.acceptable];
       for (const o of opts) { const op = el('option', null, o); op.value = o; input.append(op); }
       input.value = value;
       input.addEventListener('change', () => set(input.value));
     } else {
-      input = el('input', `cfg-input${e.kind === 'text' ? ' wide' : ''}`);
+      input = el('input', `input cfg-input${e.kind === 'text' ? ' wide' : ''}`);
       input.value = value;
       if (e.kind !== 'text') { input.inputMode = e.kind === 'int' ? 'numeric' : 'decimal'; input.classList.add('num'); }
       if (e.flags) input.placeholder = 'Comma-separated';

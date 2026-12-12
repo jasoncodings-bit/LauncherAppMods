@@ -35,14 +35,31 @@
     'size-m': '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M12 4v16M4 12h16"/>',
     'size-l': '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M12 4v16"/>',
     hdd: '<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13 7.5 5.5A1.5 1.5 0 0 1 8.9 4.5h6.2a1.5 1.5 0 0 1 1.4 1L19 13M7 16.5h.01M10 16.5h.01"/>',
+    home: '<path d="M4 10.4 12 4l8 6.4V19a1.5 1.5 0 0 1-1.5 1.5H15v-5.5H9v5.5H5.5A1.5 1.5 0 0 1 4 19Z"/>',
+    chart: '<path d="M4 20h16"/><rect x="5.5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="5.5" width="3" height="11.5" rx="1"/><rect x="15.5" y="13.5" width="3" height="3.5" rx="1"/>',
+    eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
+    'eye-off': '<path d="M3.5 3.5l17 17"/><path d="M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17.6 17.6 0 0 1-3.2 3.9M6.4 6.8C3.9 8.6 2.5 12 2.5 12S6 18.5 12 18.5a9.2 9.2 0 0 0 4.3-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+    filter: '<path d="M4 5.5h16l-6.2 7.2v5.5l-3.6 1.8v-7.3Z"/>',
+    list: '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>',
+    collection: '<rect x="3.5" y="8.5" width="17" height="11.5" rx="2"/><path d="M6 5.5h12M8.5 2.75h7"/>',
+    keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M8 14h8"/>',
+    command: '<path d="M9 9V6.5A2.5 2.5 0 1 0 6.5 9H9Zm0 0h6m-6 0v6m6-6V6.5A2.5 2.5 0 1 1 17.5 9H15Zm0 0v6m0 0H9m6 0v2.5a2.5 2.5 0 1 0 2.5-2.5H15Zm-6 0v2.5A2.5 2.5 0 1 1 6.5 15H9Z"/>',
+    shuffle: '<path d="M16 3.5h4.5V8M3.5 20 20.5 3.5M20.5 16v4.5H16M14.5 14.5l6 6M3.5 4l5.5 5.5"/>',
+    calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0Z"/><path d="M8 6H5.5a2 2 0 0 0 0 4H8M16 6h2.5a2 2 0 0 1 0 4H16M12 13v3.5M8.5 20h7M10 20l.5-3.5h3l.5 3.5"/>',
+    timer: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.5M9.5 2.5h5"/>',
+    flame: '<path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.5 2.6-5.4 3.8-8.3.4 1.9 1.4 3 2.7 3.6C12 7 13.5 4.6 15.4 3c-.2 3.2 3.1 5.5 3.1 10.4C18.5 18.3 15.9 21 12 21Z"/>',
+    'arrow-right': '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    sparkle: '<path d="M12 3.5l1.8 5.2 5.2 1.8-5.2 1.8L12 17.5l-1.8-5.2L5 10.5l5.2-1.8Z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7Z"/>',
+    palette: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2a1.7 1.7 0 0 1 1.3-2.9h2a3.9 3.9 0 0 0 3.9-3.9c0-4.1-3.8-7.3-8.5-7.3Z"/><circle cx="7.8" cy="11.5" r="1" fill="currentColor"/><circle cx="10.5" cy="7.8" r="1" fill="currentColor"/><circle cx="15" cy="8" r="1" fill="currentColor"/>',
+    rocket: '<path d="M12 2.5c2.9 2.4 4.3 5.7 4.3 9.4v4.6H7.7v-4.6c0-3.7 1.4-7 4.3-9.4Z"/><circle cx="12" cy="9.5" r="1.6"/><path d="M7.7 12.5 5 15.6c-.4.5-.1 1 .5 1h2.2M16.3 12.5 19 15.6c.4.5.1 1-.5 1h-2.2M10.3 19.5h3.4"/>',
+    'circle-check': '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.6-4.9"/>',
+    'folder-plus': '<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.38a2 2 0 0 1 1.6.8l.9 1.2a2 2 0 0 0 1.6.8h6.52A2.5 2.5 0 0 1 22 10.3v7.2a2.5 2.5 0 0 1-2.5 2.5h-14A2.5 2.5 0 0 1 3 17.5Z"/><path d="M12.5 11v6M9.5 14h6"/>',
+    minus: '<path d="M5 12h14"/>',
   };
-
-  // aliases, so callers can use either name
-  const ALIAS = { external: 'external-link', close: 'x', 'arrow-back': 'arrow-left', back: 'arrow-left', delete: 'trash', favorite: 'star', 'favorite-filled': 'star-filled', warning: 'alert', error: 'alert', controller: 'gamepad' };
 
   const NS = 'http://www.w3.org/2000/svg';
   function icon(name, size = 16) {
-    if (!P[name] && ALIAS[name]) name = ALIAS[name];
     if (!P[name]) console.warn(`icon(): unknown icon "${name}"`);
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
@@ -69,6 +86,6 @@
 
   window.icon = icon;
   window.icon.names = Object.keys(P);
-  window.icon.has = (name) => !!(P[name] || ALIAS[name]);
+  window.icon.has = (name) => !!P[name];
   window.hydrateIcons = hydrateIcons;
 })();

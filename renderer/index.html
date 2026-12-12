@@ -12,85 +12,144 @@
   <link rel="stylesheet" href="gamepage.css" />
   <link rel="stylesheet" href="couch.css" />
   <link rel="stylesheet" href="repo-games.css" />
+  <link rel="stylesheet" href="home.css" />
+  <link rel="stylesheet" href="stats.css" />
+  <link rel="stylesheet" href="stats-library.css" />
+  <link rel="stylesheet" href="stats-value.css" />
+  <link rel="stylesheet" href="collections.css" />
+  <link rel="stylesheet" href="palette.css" />
+  <link rel="stylesheet" href="launch-fx.css" />
+  <script src="theme.js"></script>
 </head>
 <body>
-  <header id="titlebar"><span class="brand-name">Launchpad</span></header>
+  <header id="titlebar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path class="brand-fin" d="M7.6 12.4 4.9 15.6c-.45.55-.15 1.15.55 1.15H7.6Zm8.8 0 2.7 3.2c.45.55.15 1.15-.55 1.15H16.4Z" />
+        <path class="brand-body" d="M12 2.2c2.95 2.45 4.4 5.75 4.4 9.45v5.1H7.6v-5.1c0-3.7 1.45-7 4.4-9.45Z" />
+        <circle class="brand-window" cx="12" cy="9.4" r="1.75" />
+        <path class="brand-flame" d="M10.2 18h3.6c0 1.9-.85 3.15-1.8 4.15-.95-1-1.8-2.25-1.8-4.15Z" />
+      </svg>
+      <span class="brand-name">Launchpad</span>
+    </div>
+    <button id="cmdTrigger" class="cmd-trigger" type="button" aria-label="Search games and commands" aria-keyshortcuts="Control+K">
+      <span class="cmd-trigger-ico" data-icon="search" data-size="15"></span>
+      <span class="cmd-trigger-label">Search games and commands</span>
+      <kbd>Ctrl K</kbd>
+    </button>
+  </header>
 
   <div id="app">
     <aside id="sidebar">
-      <nav id="nav">
-        <div class="nav-sep">Library</div>
-        <button class="nav-item active" data-filter="all"><span class="nav-ico" data-icon="grid" data-size="18"></span><span>All games</span><b data-count="all"></b></button>
-        <button class="nav-item" data-filter="favorites"><span class="nav-ico" data-icon="star" data-size="18"></span><span>Favorites</span><b data-count="favorites"></b></button>
-        <div class="nav-sep">Extend</div>
-        <button class="nav-item" data-filter="games"><span class="nav-ico" data-icon="gamepad" data-size="18"></span><span>Games</span><b data-count="games"></b></button>
-        <button class="nav-item" data-filter="mods"><span class="nav-ico" data-icon="puzzle" data-size="18"></span><span>Mods</span><b data-count="mods"></b></button>
+      <nav id="nav" aria-label="Main">
+        <div class="nav-group">
+          <button class="nav-item" data-filter="home"><span class="nav-ico" data-icon="home" data-size="18"></span><span class="nav-label">Home</span></button>
+          <button class="nav-item" data-filter="stats"><span class="nav-ico" data-icon="chart" data-size="18"></span><span class="nav-label">Stats</span></button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-heading"><span>Library</span></div>
+          <button class="nav-item active" data-filter="all"><span class="nav-ico" data-icon="grid" data-size="18"></span><span class="nav-label">All games</span><b data-count="all"></b></button>
+          <button class="nav-item" data-filter="favorites"><span class="nav-ico" data-icon="star" data-size="18"></span><span class="nav-label">Favorites</span><b data-count="favorites"></b></button>
+          <button class="nav-item" data-filter="hidden" hidden><span class="nav-ico" data-icon="eye-off" data-size="18"></span><span class="nav-label">Hidden</span><b data-count="hidden"></b></button>
+        </div>
+        <div class="nav-group" id="navCollections">
+          <div class="nav-heading">
+            <span>Collections</span>
+            <button type="button" id="newCollection" class="nav-heading-action" data-tip="New collection" aria-label="New collection"><span data-icon="plus" data-size="14"></span></button>
+          </div>
+          <div id="collectionList" role="group" aria-label="Collections"></div>
+        </div>
+        <div class="nav-group">
+          <div class="nav-heading"><span>Discover</span></div>
+          <button class="nav-item" data-filter="games"><span class="nav-ico" data-icon="gamepad" data-size="18"></span><span class="nav-label">Games</span><b data-count="games"></b></button>
+          <button class="nav-item" data-filter="mods"><span class="nav-ico" data-icon="puzzle" data-size="18"></span><span class="nav-label">Mods</span><b data-count="mods"></b></button>
+        </div>
       </nav>
 
       <div class="sidebar-bottom">
-        <div id="updateBox" hidden><button id="updateBtn" class="btn primary wide"><span data-icon="download"></span><span id="updateLabel">Update</span></button><div id="updateBar" class="rg-bar" hidden><i></i></div></div>
-        <button id="addGame" class="btn secondary wide"><span data-icon="plus"></span><span>Add a game</span></button>
-        <button id="refresh" class="btn ghost wide"><span data-icon="refresh"></span><span>Rescan library</span></button>
-        <button class="nav-item nav-settings" data-filter="settings"><span class="nav-ico" data-icon="settings" data-size="18"></span><span>Settings</span></button>
+        <div id="nowPlaying" hidden></div>
+        <div id="updateBox" hidden>
+          <button id="updateBtn" class="btn primary wide"><span data-icon="download"></span><span id="updateLabel">Update</span></button>
+          <div id="updateBar" class="rg-bar" hidden><i></i></div>
+        </div>
+        <button class="nav-item nav-settings" data-filter="settings"><span class="nav-ico" data-icon="settings" data-size="18"></span><span class="nav-label">Settings</span></button>
       </div>
     </aside>
 
     <main id="main">
-      <section id="hero">
-        <div id="heroBg"></div>
-        <div id="heroShade"></div>
-        <div id="heroContent">
-          <img id="heroLogo" alt="" hidden />
-          <h1 id="heroTitle"></h1>
-          <div id="heroMeta"></div>
-          <div id="heroActions">
-            <button id="playBtn" class="btn play"><span data-icon="play" data-size="18"></span><span>Play</span></button>
-            <button id="detailsBtn" class="btn glass" data-tip="Game details (Space)"><span data-icon="info" data-size="18"></span><span>Details</span></button>
-            <button id="favBtn" class="btn icon" data-tip="Add to favorites" aria-label="Add to favorites"><span data-icon="star" data-size="18"></span></button>
-            <button id="folderBtn" class="btn icon" data-tip="Open install folder" aria-label="Open install folder"><span data-icon="folder" data-size="18"></span></button>
-            <button id="moreBtn" class="btn icon" data-tip="More options" aria-label="More options" aria-haspopup="menu"><span data-icon="more" data-size="18"></span></button>
+      <section id="libraryView" class="view" aria-label="Library">
+        <section id="hero">
+          <div id="heroBg"></div>
+          <div id="heroShade"></div>
+          <div id="heroContent">
+            <img id="heroLogo" alt="" hidden />
+            <h1 id="heroTitle"></h1>
+            <div id="heroBar">
+              <button id="playBtn" class="btn play"><span data-icon="play" data-size="18"></span><span>Play</span></button>
+              <dl id="heroStats" class="stat-row"></dl>
+              <div id="heroActions">
+                <button id="detailsBtn" class="btn icon glass" data-tip="Game details (Space)" aria-label="Game details"><span data-icon="info" data-size="18"></span></button>
+                <button id="favBtn" class="btn icon glass" data-tip="Add to favorites" aria-label="Add to favorites"><span data-icon="star" data-size="18"></span></button>
+                <button id="folderBtn" class="btn icon glass" data-tip="Open install folder" aria-label="Open install folder"><span data-icon="folder" data-size="18"></span></button>
+                <button id="moreBtn" class="btn icon glass" data-tip="More" aria-label="More options" aria-haspopup="menu"><span data-icon="more" data-size="18"></span></button>
+              </div>
+            </div>
           </div>
+        </section>
+
+        <div id="toolbar">
+          <div class="search-field">
+            <span class="search-ico" data-icon="search"></span>
+            <input id="search" type="search" placeholder="Search library" autocomplete="off" spellcheck="false" />
+            <kbd class="search-kbd">/</kbd>
+          </div>
+          <select id="sourceFilter" title="Source" aria-label="Filter by source" data-lead-icon="filter">
+            <option value="">All sources</option>
+          </select>
+          <select id="sort" title="Sort by" aria-label="Sort by" data-lead-icon="sort">
+            <option value="recent">Recently played</option>
+            <option value="name">Name</option>
+            <option value="playtime">Play time</option>
+            <option value="size">Size</option>
+          </select>
+          <span id="count"></span>
+          <div id="viewMode" class="segmented icons" role="radiogroup" aria-label="Layout">
+            <button type="button" data-mode="grid" role="radio" data-tip="Grid" aria-label="Grid"><span data-icon="grid"></span></button>
+            <button type="button" data-mode="list" role="radio" data-tip="List" aria-label="List"><span data-icon="list"></span></button>
+          </div>
+          <div id="gridSize" class="segmented icons" role="radiogroup" aria-label="Cover size">
+            <button type="button" data-size="small" role="radio" data-tip="Small covers" aria-label="Small covers"><span data-icon="size-s"></span></button>
+            <button type="button" data-size="medium" role="radio" data-tip="Medium covers" aria-label="Medium covers"><span data-icon="size-m"></span></button>
+            <button type="button" data-size="large" role="radio" data-tip="Large covers" aria-label="Large covers"><span data-icon="size-l"></span></button>
+          </div>
+          <span class="toolbar-sep" aria-hidden="true"></span>
+          <button id="refresh" class="btn icon ghost" data-tip="Rescan library" aria-label="Rescan library"><span data-icon="refresh" data-size="17"></span></button>
+          <button id="addGame" class="btn secondary"><span data-icon="plus"></span><span>Add game</span></button>
+        </div>
+
+        <div id="gridWrap">
+          <div id="grid" data-size="medium"></div>
+          <div id="list" role="grid" aria-label="Games" hidden></div>
+          <div id="empty" hidden></div>
         </div>
       </section>
 
-      <div id="toolbar">
-        <div class="search-field">
-          <span class="search-ico" data-icon="search"></span>
-          <input id="search" type="search" placeholder="Search your games" autocomplete="off" spellcheck="false" />
-          <kbd class="search-kbd">/</kbd>
-        </div>
-        <select id="sort" title="Sort by" aria-label="Sort by" data-lead-icon="sort">
-          <option value="recent">Recently played</option>
-          <option value="name">Name</option>
-          <option value="size">Size on disk</option>
-          <option value="playtime">Playtime</option>
-        </select>
-        <span id="count"></span>
-        <div id="gridSize" class="segmented icons" role="radiogroup" aria-label="Cover size">
-          <button type="button" data-size="small" role="radio" data-tip="Small covers" aria-label="Small covers"><span data-icon="size-s"></span></button>
-          <button type="button" data-size="medium" role="radio" data-tip="Medium covers" aria-label="Medium covers"><span data-icon="size-m"></span></button>
-          <button type="button" data-size="large" role="radio" data-tip="Large covers" aria-label="Large covers"><span data-icon="size-l"></span></button>
-        </div>
-      </div>
+      <section id="homeView" class="view" aria-label="Home" hidden></section>
+      <section id="statsView" class="view" aria-label="Stats" hidden></section>
 
-      <div id="gridWrap">
-        <div id="grid" data-size="medium"></div>
-        <div id="empty" hidden></div>
-      </div>
-
-      <section id="modsView" hidden>
-        <div class="view-head mods-head">
-          <div>
+      <section id="modsView" class="view" aria-label="Mods" hidden>
+        <div class="view-head">
+          <div class="view-title">
             <h1>Mods</h1>
             <p id="modsSub"></p>
           </div>
-          <div class="mods-tools">
+          <div class="view-tools">
             <div class="search-field">
               <span class="search-ico" data-icon="search"></span>
               <input id="modSearch" type="search" placeholder="Search mods" autocomplete="off" spellcheck="false" />
             </div>
-            <select id="modGame" title="Filter by game" aria-label="Filter by game" data-lead-icon="gamepad"><option value="">All games</option></select>
-            <button id="modsRefresh" class="btn secondary" data-tip="Reload the mod list from GitHub" data-tip-pos="bottom"><span data-icon="refresh"></span><span>Refresh</span></button>
+            <select id="modGame" title="Game" aria-label="Filter by game" data-lead-icon="gamepad"><option value="">All games</option></select>
+            <button id="modsRefresh" class="btn icon ghost" data-tip="Reload from GitHub" aria-label="Reload from GitHub"><span data-icon="refresh" data-size="17"></span></button>
             <button id="modsUpdateAll" class="btn primary" hidden><span data-icon="download"></span><span>Update all</span></button>
           </div>
         </div>
@@ -98,45 +157,46 @@
           <button type="button" role="tab" data-tab="browse" class="active">Browse</button>
           <button type="button" role="tab" data-tab="installed">Installed <b></b></button>
         </div>
-        <div id="modsWrap">
+        <div id="modsWrap" class="view-scroll">
           <div id="modsGrid"></div>
           <div id="modsEmpty" hidden></div>
           <div id="modsInstalled" hidden></div>
         </div>
       </section>
 
-      <section id="gamesView" hidden>
-        <div class="view-head mods-head">
-          <div>
+      <section id="gamesView" class="view" aria-label="Games" hidden>
+        <div class="view-head">
+          <div class="view-title">
             <h1>Games</h1>
             <p id="gamesSub"></p>
           </div>
-          <div class="mods-tools">
+          <div class="view-tools">
             <div class="search-field">
               <span class="search-ico" data-icon="search"></span>
               <input id="gameSearch" type="search" placeholder="Search games" autocomplete="off" spellcheck="false" />
             </div>
-            <button id="gamesRefresh" class="btn secondary" data-tip="Reload the game list from GitHub" data-tip-pos="bottom"><span data-icon="refresh"></span><span>Refresh</span></button>
+            <button id="gamesRefresh" class="btn icon ghost" data-tip="Reload from GitHub" aria-label="Reload from GitHub"><span data-icon="refresh" data-size="17"></span></button>
           </div>
         </div>
-        <div id="gamesWrap">
+        <div id="gamesWrap" class="view-scroll">
           <div id="gamesGrid"></div>
           <div id="gamesEmpty" hidden></div>
         </div>
       </section>
 
-      <section id="settingsView" hidden></section>      <section id="gameView" hidden></section>
+      <section id="settingsView" class="view" aria-label="Settings" hidden></section>
+      <section id="gameView" hidden></section>
     </main>
   </div>
 
   <div id="modalBack" hidden>
     <form id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
       <div class="modal-head">
-        <h2 id="modalTitle">Add a game</h2>
+        <h2 id="modalTitle">Add game</h2>
         <button type="button" id="closeModal" class="btn icon subtle" aria-label="Close"><span data-icon="x"></span></button>
       </div>
       <div class="modal-body">
-        <div id="coverPreview" tabindex="0" role="button" aria-label="Choose cover art"><span><i data-icon="image" data-size="22"></i>Choose cover art<small>600 × 900 looks best</small></span></div>
+        <div id="coverPreview" tabindex="0" role="button" aria-label="Choose cover art"><span><i data-icon="image" data-size="22"></i>Cover art<small>600 × 900</small></span></div>
         <div class="fields">
           <label>Name<input id="fName" required /></label>
           <label>Program or shortcut
@@ -164,6 +224,7 @@
   <script src="gamepad.js"></script>
   <script src="perf.js"></script>
   <script src="renderer.js"></script>
+  <script src="mods-browse.js"></script>
   <script src="mods-markdown.js"></script>
   <script src="mods-manager.js"></script>
   <script src="mods-config.js"></script>
@@ -172,5 +233,13 @@
   <script src="settings.js"></script>
   <script src="gamepage.js"></script>
   <script src="couch.js"></script>
+  <script src="collections.js"></script>
+  <script src="home.js"></script>
+  <script src="stats-library.js"></script>
+  <script src="stats-value.js"></script>
+  <script src="stats.js"></script>
+  <script src="palette.js"></script>
+  <script src="launch-fx.js"></script>
+  <script src="boot.js"></script>
 </body>
 </html>

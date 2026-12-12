@@ -1,28 +1,32 @@
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, systemPreferences } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { execSync, spawn } = require('child_process');
+const { execSync, execFile, spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 const shellFeatures = require('./lib/shell');
 const extras = require('./lib/library-extras');
-// [perf] logging + crash safety, lpimg:// image cache, icon cache, library cache (see lib/)
 const log = require('./lib/log');
 log.installCrashHandlers();
 const imageCache = require('./lib/image-cache'); // registers the lpimg scheme (must be before ready)
 const iconCache = require('./lib/icon-cache');
 const libraryCache = require('./lib/library-cache');
-// [/perf]
+const collections = require('./lib/collections');
+const activity = require('./lib/activity');
+const prices = require('./lib/prices');
+const theme = require('./lib/theme');
 
 let win;
 let library = new Map();
 
+const sendToWindow = (channel, ...args) => { if (win && !win.isDestroyed()) win.webContents.send(channel, ...args); };
+
 // ---------- persistent data ----------
 const dataFile = () => path.join(app.getPath('userData'), 'launcher-data.json');
-const DEFAULTS = { custom: [], favorites: [], hidden: [], played: {}, mods: {}, settings: { minimizeOnLaunch: true } };
+const DEFAULTS = { custom: [], favorites: [], hidden: [], collections: [], played: {}, mods: {}, settings: { minimizeOnLaunch: true } };
 const DEFAULT_MOD_REPO = 'jasoncodings-bit/LauncherAppMods';
 
-// [perf] atomic writes + .bak recovery + no lost updates (lib/store.js). Same loadData()/saveData(d) API.
+// Atomic writes, .bak recovery and merging of overlapping saves: lib/store.js.
 const store = require('./lib/store').create(
   dataFile,
   (d) => ({ ...DEFAULTS, ...d, settings: { ...DEFAULTS.settings, ...(d.settings || {}) } }),
@@ -34,24 +38,19 @@ function loadData() {
 function saveData(d) {
   store.save(d);
 }
-// [/perf]
 
 const fileUrl = (p) => pathToFileURL(p).href;
 const exists = (p) => { try { return fs.existsSync(p); } catch { return false; } };
-
-async function iconFor(p) {
-  return iconCache.iconFor(p); // [perf] cached by path + mtime (lib/icon-cache.js)
-}
-// [perf] async fs helpers for the scanners
 const fsp = fs.promises;
 const existsAsync = (p) => fsp.access(p).then(() => true, () => false);
+const { iconFor } = iconCache; // cached by path + mtime
 
 // ---------- Steam ----------
 const steamScan = require('./lib/steam-scan');
 const parseVdf = steamScan.parseVdf;
 
-// [perf] getSteamPath() stays synchronous for callers, but the registry is read once, asynchronously
-// by getSteamPathAsync() on the first scan. The sync execSync path only runs if called before that resolves.
+// getSteamPath() is synchronous for its callers. Scans use getSteamPathAsync(), which reads the
+// registry without blocking; once either one has found Steam, the path is cached.
 let steamPathCache; // undefined = not resolved yet
 // Settings → Library → Steam folder override (lib/shell.js); checked before the cached auto-detected path.
 function steamOverride() {
@@ -76,7 +75,7 @@ function getSteamPathAsync() {
   if (override) return Promise.resolve(override);
   if (steamPathCache) return Promise.resolve(steamPathCache);
   steamPathPromise ||= new Promise((resolve) => {
-    require('child_process').execFile('reg', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'SteamPath'], { windowsHide: true }, (_err, out) => resolve(String(out || '')));
+    execFile('reg', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'SteamPath'], { windowsHide: true }, (_err, out) => resolve(String(out || '')));
   }).then(async (out) => {
     const m = out.match(/SteamPath\s+REG_SZ\s+(.+)/);
     if (m && (await existsAsync(m[1].trim()))) return path.normalize(m[1].trim());
@@ -89,7 +88,6 @@ function getSteamPathAsync() {
   });
   return steamPathPromise;
 }
-// [/perf]
 
 async function scanSteam() {
   return steamScan.scanSteamLibraries(await getSteamPathAsync(), { fileUrl, log });
@@ -151,9 +149,22 @@ async function scanCustom(data) {
   );
 }
 
+// Library payload fields that change without a rescan. lib/library-cache.js applies them to
+// every result it hands out, so a cached library is never behind on them.
+function liveState(data) {
+  return {
+    favorites: data.favorites,
+    hidden: data.hidden,
+    collections: collections.normalize(data.collections),
+    settings: data.settings,
+    running: extras.running(),
+    runningDetails: extras.runningDetails(),
+  };
+}
+
 async function scanAll() {
   const data = loadData();
-  // [perf] scanners run in parallel; a scanner that throws is logged and its last known games are kept
+  // Scanners run in parallel; one that throws is logged and its last known games are kept.
   const lastKnown = (src) => [...library.values()].filter((g) => g.source === src);
   const parts = await Promise.all([
     log.safe('Steam scan', scanSteam, lastKnown('steam')),
@@ -171,18 +182,12 @@ async function scanAll() {
   }
   extras.decorate(games, data);
   library = new Map(games.map((g) => [g.id, g]));
-  return {
-    games,
-    favorites: data.favorites,
-    hidden: data.hidden,
-    settings: data.settings,
-    steamFound: !!(await getSteamPathAsync()), // [perf] no second blocking reg query
-    running: extras.running(),
-  };
+  const steamFound = !!(await getSteamPathAsync());
+  return { games, steamFound, ...liveState(loadData()) };
 }
 
 // ---------- launching ----------
-const { splitArgs, launchGame } = require('./lib/launch');
+const { launchGame } = require('./lib/launch');
 const guards = require('./lib/ipc-guards');
 
 async function launch(id) {
@@ -202,7 +207,7 @@ async function launch(id) {
 // ---------- Mods (from a GitHub repo) ----------
 // Repo layout: any folder containing a mod.json is a mod. Every other file in that
 // folder (except the preview image and README) gets copied into the game's folder.
-// Fetch/install/uninstall/BepInEx setup live in lib/mods.js; the names below are kept.
+// Fetching, installing, uninstalling and BepInEx setup live in lib/mods.js.
 const modsExt = require('./lib/mods-manager');
 const modsOffline = require('./lib/mods-cache').createModsCache(app);
 const githubAuth = require('./lib/github-auth');
@@ -238,7 +243,7 @@ const repoGames = require('./lib/repo-games').create({
   cacheFile: () => path.join(app.getPath('userData'), 'games-cache.json'),
   gamesRoot: () => path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'Launchpad', 'Games'),
   tempDir: () => app.getPath('temp'),
-  progress: (id, info) => { if (win && !win.isDestroyed()) win.webContents.send('repoGames:progress', id, info); },
+  progress: (id, info) => sendToWindow('repoGames:progress', id, info),
 });
 const rescanAfter = async (fn) => {
   try {
@@ -250,10 +255,8 @@ const rescanAfter = async (fn) => {
 ipcMain.handle('getRepoGames', (_e, force) => repoGames.getGames(!!force));
 ipcMain.handle('installRepoGame', (_e, id) => rescanAfter(() => repoGames.install(String(id))));
 ipcMain.handle('uninstallRepoGame', (_e, id) => rescanAfter(() => repoGames.uninstall(String(id))));
-const { safeRel, isInside, needsBepInEx, hasBepInEx } = modsLib;
-const { fetchMods, decorateMods, matchGame, installMod, uninstallMod } = mods;
-const installBepInEx = mods.installBepInEx;
-const removeModFiles = mods.removeModFiles;
+const { isInside, hasBepInEx } = modsLib;
+const { decorateMods, installMod, uninstallMod } = mods;
 
 const wrap = (fn) => async (...a) => {
   try { const res = await fn(...a); return { ok: true, ...(res || {}), mods: decorateMods() }; }
@@ -280,17 +283,18 @@ modsExt.register({
 
 // ---------- IPC ----------
 extras.init({ getSteamPath, parseVdf, iconFor, fileUrl, loadData, saveData, getLibrary: () => library, getWin: () => win });
-ipcMain.handle('getLibrary', () => libraryCache.scan()); // [perf] was scanAll(); shares the in-flight scan + updates the cache
-// [perf] instant startup: getCachedLibrary IPC + background scan pushed as 'libraryUpdated' (lib/library-cache.js)
+// Startup shows the last scan from disk (getCachedLibrary) while a fresh scan runs in the background
+// and is pushed as 'libraryUpdated' (lib/library-cache.js). getLibrary joins a scan already in flight.
+ipcMain.handle('getLibrary', () => libraryCache.scan());
 libraryCache.init({
   scanAll,
   loadData,
+  live: liveState,
   dataVersion: () => store.version,
   onCached: (games) => { if (!library.size) library = new Map(games.map((g) => [g.id, g])); }, // launch works before the scan ends
 });
 app.whenReady().then(() => imageCache.register()); // lpimg:// handler (lib/image-cache.js)
 iconCache.warm();
-// [/perf]
 ipcMain.handle('launch', (_e, id) => launch(id));
 
 ipcMain.handle('toggleList', (_e, list, id) => {
@@ -303,6 +307,9 @@ ipcMain.handle('toggleList', (_e, list, id) => {
   saveData(data);
   return data[list];
 });
+
+collections.register({ ipcMain, loadData, saveData });
+prices.register({ ipcMain, loadData, saveData, app, getGame: (id) => library.get(id) });
 
 ipcMain.handle('pickFile', async (_e, kind) => {
   const filters =
@@ -333,6 +340,7 @@ ipcMain.handle('removeCustom', (_e, id) => {
   data.custom = data.custom.filter((c) => c.id !== id);
   data.favorites = data.favorites.filter((f) => f !== id);
   data.hidden = data.hidden.filter((f) => f !== id);
+  collections.removeGame(data, id);
   delete data.played[id];
   saveData(data);
 });
@@ -355,6 +363,10 @@ ipcMain.handle('openSteam', (_e, id, where) => {
 
 require('./lib/steam-store').register((id) => library.get(id)); // game details page
 
+// Running games and play history: lib/running.js records sessions into lib/activity.js's log.
+ipcMain.handle('running:get', () => extras.runningDetails());
+ipcMain.handle('activity:get', (_e, sinceMs) => ({ ...activity.query(loadData(), sinceMs), running: extras.runningDetails() }));
+
 ipcMain.handle('setSetting', (_e, key, value) => {
   const data = loadData();
   const bad = guards.checkSetting(key, value);
@@ -364,6 +376,8 @@ ipcMain.handle('setSetting', (_e, key, value) => {
   return data.settings;
 });
 
+theme.register({ ipcMain, systemPreferences, send: sendToWindow });
+
 // ---------- window ----------
 function createWindow() {
   win = new BrowserWindow({
@@ -371,11 +385,11 @@ function createWindow() {
     minWidth: 920,
     minHeight: 600,
     show: false,
-    backgroundColor: '#111214',
+    backgroundColor: '#0c0d0f',
     title: 'Launchpad',
     icon: path.join(__dirname, 'build', 'icon.ico'),
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#111214', symbolColor: '#a8a9b0', height: 36 },
+    titleBarOverlay: { color: '#0c0d0f', symbolColor: '#8b8c94', height: 44 },
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -383,6 +397,13 @@ function createWindow() {
     },
   });
   win.setMenuBarVisibility(false);
+  // The window only ever shows the app's own page: no popups, no navigating elsewhere
+  // (external links go through the openUrl IPC, which opens them in the browser).
+  const appPage = fileUrl(path.join(__dirname, 'renderer', 'index.html'));
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url.split('#')[0] !== appPage) e.preventDefault();
+  });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => win.show());
   shellFeatures.attachWindow(win);
@@ -402,10 +423,10 @@ ipcMain.handle('setFullscreen', (_e, on) => {
   return !!on;
 });
 
-
 // One-click setup (lib/installer.js): a downloaded copy offers to install itself;
 // `--uninstall` is what Windows runs from Settings → Apps.
 const installer = require('./lib/installer');
+const updater = require('./lib/updater');
 app.setAppUserModelId(installer.APP_ID);
 
 function startApp() {
@@ -417,7 +438,6 @@ function startApp() {
   if (primary) updater.init({ getWin: () => win, headers: () => githubAuth.headers(), log });
 }
 
-const updater = require('./lib/updater');
 const applyAt = process.argv.indexOf('--apply-update');
 
 if (applyAt > 0 && app.isPackaged) {

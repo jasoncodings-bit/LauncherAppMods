@@ -1,5 +1,4 @@
-// Auto-update UI (lib/updater.js): a sidebar button when a new version is out, plus Settings → About → Updates.
-// Uses renderer.js globals: $, lp, toast, fmtSize.
+// Auto-update UI (lib/updater.js): a sidebar button when a new version is out, plus the Updates row in Settings.
 const UpdaterUI = (() => {
   let update = null;
 
@@ -7,8 +6,8 @@ const UpdaterUI = (() => {
     update = u;
     $('#updateBox').hidden = !u;
     if (u) {
-      $('#updateLabel').textContent = `Update to v${u.version}`;
-      $('#updateBtn').dataset.tip = u.size ? `Download ${fmtSize(u.size)} and restart` : 'Download and restart';
+      $('#updateLabel').textContent = `Update to ${u.version}`;
+      $('#updateBtn').dataset.tip = u.size ? `Downloads ${fmtSize(u.size)}, then restarts Launchpad` : 'Downloads the update, then restarts Launchpad';
     }
   }
 
@@ -16,22 +15,22 @@ const UpdaterUI = (() => {
     if (!update) return;
     const btn = $('#updateBtn');
     btn.disabled = true;
-    $('#updateLabel').textContent = 'Starting update';
+    $('#updateLabel').textContent = 'Starting…';
     $('#updateBar').hidden = false;
     const r = await lp.update.download();
     if (!r.ok) {
       btn.disabled = false;
       $('#updateBar').hidden = true;
       show(update);
-      toast(`Update failed: ${r.error}`, true);
+      toast(`Couldn’t update: ${r.error}`, true);
     }
-    // on success Launchpad restarts into the new version
+    // On success Launchpad restarts into the new version.
   }
 
   lp.update.onAvailable((u) => {
     const first = !update;
     show(u);
-    if (first) toast(`Launchpad ${u.version} is available`);
+    if (first) toast(`Launchpad ${u.version} is ready to install`);
   });
   lp.update.onProgress((p) => {
     const bar = $('#updateBar');
@@ -48,7 +47,7 @@ const UpdaterUI = (() => {
   $('#updateBtn').addEventListener('click', install);
   lp.update.state().then((s) => { if (s.update) show(s.update); });
 
-  // Settings → About → Updates
+  // The Updates row in Settings.
   async function checkNow(statusEl, button) {
     button.disabled = true;
     statusEl.textContent = 'Checking…';
@@ -56,9 +55,9 @@ const UpdaterUI = (() => {
     button.disabled = false;
     if (!r.ok) { statusEl.textContent = r.error; return; }
     if (r.update) {
-      statusEl.textContent = `Version ${r.update.version} is available. Use the update button in the sidebar.`;
+      statusEl.textContent = `Version ${r.update.version} is available. Install it from the sidebar.`;
       show(r.update);
-    } else statusEl.textContent = `You have the latest version (${r.current}).`;
+    } else statusEl.textContent = `You’re up to date (${r.current}).`;
   }
 
   return { checkNow, install };

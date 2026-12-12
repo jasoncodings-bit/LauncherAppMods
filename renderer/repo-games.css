@@ -1,29 +1,67 @@
-/* ---------- Games view (renderer/repo-games.js): the user's own games from the repo ---------- */
+/* Games view (renderer/repo-games.js): the catalog of games published in the repo. */
 #gamesView { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 #gamesView[hidden] { display: none; }
 #gamesWrap { flex: 1; overflow-y: auto; padding: var(--s-1) var(--gutter) var(--s-10); }
-#gamesGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--s-4); }
-#gamesEmpty { padding: var(--s-10) var(--s-5) var(--s-8); }
+#gamesGrid.rg-store { display: flex; flex-direction: column; gap: var(--s-5); }
+.rg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s-5); }
+.rg-section { margin: var(--s-5) 0 0; font: 600 var(--fs-lg)/1.3 var(--font-display); color: var(--text-1); }
 
+/* featured hero */
+.rg-hero { border-radius: var(--r-xl); overflow: hidden; background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--border-subtle), var(--shadow-md); }
+.rg-hero-art { position: relative; height: clamp(340px, 26vw, 460px); background: var(--surface-2); overflow: hidden; display: flex; align-items: flex-end; }
+.rg-hero-art > img, .rg-hero-art > .fallback { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.rg-hero-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(12, 13, 16, .96) 0%, rgba(12, 13, 16, .85) 38%, rgba(12, 13, 16, .2) 70%, transparent), linear-gradient(0deg, rgba(8, 9, 11, .75) 0%, transparent 50%); pointer-events: none; }
+.rg-hero-info { position: relative; z-index: 1; display: flex; flex-direction: column; gap: var(--s-3); max-width: 560px; padding: var(--s-10) var(--s-10) var(--s-8); }
+.rg-eyebrow { display: flex; align-items: center; gap: var(--s-3); font-size: var(--fs-sm); font-weight: 500; color: var(--text-2); }
+.rg-eyebrow-dim { color: var(--text-2); }
+.rg-eyebrow > span + span::before { content: ""; display: inline-block; width: 3px; height: 3px; border-radius: 50%; background: var(--text-3); margin-right: var(--s-3); vertical-align: middle; }
+.rg-state { color: var(--success); }
+.rg-state.update { color: var(--accent-text); }
+.rg-hero-title { margin: 0; font: 700 var(--fs-3xl)/1.1 var(--font-display); letter-spacing: -.5px; color: #fff; text-shadow: 0 2px 16px rgba(0, 0, 0, .5); }
+.rg-hero-desc { margin: 0; color: rgba(255, 255, 255, .82); font-size: var(--fs-base); line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.rg-hero-actions { padding-top: var(--s-2); margin-top: 0; }
+.rg-hero-actions .btn.primary { min-width: 140px; justify-content: center; }
+.rg-actions.rg-hero-actions .rg-more-btn { margin-left: 0; }
+.rg-hero .rg-progress { max-width: 420px; }
+.rg-hero .rg-progress-label { color: var(--text-2); }
+.rg-facts { display: flex; flex-wrap: wrap; gap: var(--s-4) var(--s-10); margin: 0; padding: var(--s-5) var(--s-10); }
+.rg-facts > div { min-width: 0; }
+.rg-facts dt { font-size: var(--fs-sm); color: var(--text-3); font-weight: 500; }
+.rg-facts dd { margin: 4px 0 0; font-size: var(--fs-md); color: var(--text-1); }
+#gamesEmpty { padding: var(--s-10) var(--s-5) var(--s-8); }
+#gamesSub .mods-offline { margin-left: var(--s-1); }
+
+.rg-card { cursor: pointer; }
 .rg-card .mod-thumb { aspect-ratio: 16 / 9; }
-.rg-card .mod-body h3 { font-size: var(--fs-xl); }
-.rg-card .mod-desc { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.rg-card .mod-desc { -webkit-line-clamp: 2; }
+.rg-card .mod-thumb::after { background: linear-gradient(0deg, rgba(0, 0, 0, .3), transparent 45%); }
+.rg-card:hover { transform: translateY(-2px); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border-strong); }
 .rg-card.open .mod-desc { -webkit-line-clamp: unset; }
-.rg-more { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--accent); font-size: var(--fs-sm); cursor: pointer; }
-.rg-more:hover { color: var(--accent-2); }
-.rg-err { color: var(--danger); font-size: var(--fs-sm); }
+.rg-meta { margin-top: 2px; }
+.rg-more { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--accent-text); font-size: var(--fs-sm); cursor: pointer; }
+.rg-more:hover { text-decoration: underline; text-underline-offset: 2px; }
+.rg-actions { align-items: center; }
+.rg-actions .rg-more-btn { margin-left: auto; }
 
 .rg-progress { display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding-top: var(--s-3); }
-.rg-progress-label { display: flex; justify-content: space-between; font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
-.rg-bar { height: 6px; border-radius: var(--radius-full); background: var(--panel-2); overflow: hidden; }
+.rg-progress-label { display: flex; justify-content: space-between; font-size: var(--fs-sm); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.rg-bar { height: 6px; border-radius: var(--r-full); background: var(--surface-3); overflow: hidden; }
 .rg-bar > i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--accent); transition: width var(--dur-1) linear; }
 .rg-bar.indeterminate > i { width: 35%; animation: rg-slide 1.1s var(--ease) infinite; }
 @keyframes rg-slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 @media (prefers-reduced-motion: reduce) { .rg-bar.indeterminate > i { animation: none; width: 100%; opacity: .5; } }
 
-.pill.repo { background: var(--accent-soft); color: var(--accent-2); }
+.pill.repo { background: var(--accent-soft); color: var(--accent-text); }
 
 /* sidebar update button (renderer/updater.js) */
 #updateBox { display: flex; flex-direction: column; gap: 6px; }
 #updateBox[hidden] { display: none; }
 #updateBox .rg-bar[hidden] { display: none; }
+
+.rg-hero-art > img { object-position: right center; }
+.rg-tip { display: flex; align-items: center; gap: var(--s-4); padding: var(--s-4) var(--s-5); border-radius: var(--r-lg); box-shadow: inset 0 0 0 1px var(--border-subtle); }
+.rg-tip-ico { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--text-2); flex-shrink: 0; }
+.rg-tip-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-md); color: var(--text-3); }
+.rg-tip-text b { color: var(--text-1); font-weight: 600; }
+.rg-hero-art > .fallback { font-size: 0; }
+.rg-hero-art > .fallback > * { display: none; }

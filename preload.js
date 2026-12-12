@@ -28,8 +28,37 @@ contextBridge.exposeInMainWorld('api', {
     resetData: () => ipcRenderer.invoke('shell:resetData'),
     onLaunched: (fn) => ipcRenderer.on('shell:launched', (_e, id, t) => fn(id, t)),
   },
-  onRunning: (cb) => ipcRenderer.on('running', (_e, ids) => cb(ids)),
+  // running games and play history (lib/running.js, lib/activity.js)
+  onRunning: (cb) => ipcRenderer.on('running', (_e, ids, details) => cb(ids, details || [])),
+  getRunning: () => ipcRenderer.invoke('running:get'),
+  getActivity: (sinceMs) => ipcRenderer.invoke('activity:get', sinceMs),
   onGameUpdate: (cb) => ipcRenderer.on('gameUpdate', (_e, u) => cb(u)),
+  // collections (lib/collections.js)
+  collections: {
+    list: () => ipcRenderer.invoke('collections:list'),
+    create: (name) => ipcRenderer.invoke('collections:create', name),
+    rename: (id, name) => ipcRenderer.invoke('collections:rename', id, name),
+    remove: (id) => ipcRenderer.invoke('collections:remove', id),
+    toggleGame: (collectionId, gameId) => ipcRenderer.invoke('collections:toggleGame', collectionId, gameId),
+    setMembership: (gameId, collectionIds) => ipcRenderer.invoke('collections:setMembership', gameId, collectionIds),
+  },
+  // what each game cost (lib/prices.js)
+  prices: {
+    get: () => ipcRenderer.invoke('prices:get'),
+    set: (gameId, amount, currency, source) => ipcRenderer.invoke('prices:set', gameId, amount, currency, source),
+    region: () => ipcRenderer.invoke('prices:region'),
+    rates: (base) => ipcRenderer.invoke('prices:rates', base),
+    fetchStore: (gameIds, opts) => ipcRenderer.invoke('prices:fetchStore', gameIds, opts),
+  },
+  // system accent color (lib/theme.js)
+  theme: {
+    get: () => ipcRenderer.invoke('theme:get'),
+    onAccentChanged: (fn) => {
+      const listener = (_e, hex) => fn(hex);
+      ipcRenderer.on('theme:accentChanged', listener);
+      return () => ipcRenderer.removeListener('theme:accentChanged', listener);
+    },
+  },
   // optional GitHub token (lib/github-auth.js); the token itself never comes back to the renderer
   github: {
     status: () => ipcRenderer.invoke('github:status'),
@@ -62,13 +91,13 @@ contextBridge.exposeInMainWorld('api', {
   getGameDetails: (id, force) => ipcRenderer.invoke('getGameDetails', id, force),
   setFullscreen: (on) => ipcRenderer.invoke('setFullscreen', on),
   onCouchToggle: (fn) => ipcRenderer.on('couch:toggle', () => fn()),
-  // [perf] instant startup + error forwarding
+  // last scan from disk at startup, then fresh scans as they finish (lib/library-cache.js)
   getCachedLibrary: () => ipcRenderer.invoke('getCachedLibrary'),
   onLibraryUpdated: (cb) => {
     const fn = (_e, lib) => cb(lib);
     ipcRenderer.on('libraryUpdated', fn);
     return () => ipcRenderer.removeListener('libraryUpdated', fn);
   },
+  // renderer errors into the main log (lib/log.js)
   logError: (info) => ipcRenderer.send('logError', info),
-  // [/perf]
 });

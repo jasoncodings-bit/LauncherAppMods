@@ -19,15 +19,8 @@
   let root, rowsEl, infoEl, titleEl, logoEl, metaEl, playEl, hintsL, hintsR, clockEl, padEl, bgLayers, bgActive = 0;
 
   // ---------- small helpers ----------
-  const make = (tag, cls, text) => {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (text != null) e.textContent = text;
-    return e;
-  };
-  const svg = (name, size = 18) => window.icon(name, size).outerHTML; // shared icon set (icons.js)
-  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
-  const gameById = (id) => state.games.find((g) => g.id === id);
+  const svg = (name, size = 18) => icon(name, size).outerHTML;
+  const byName = (a, b) => nameCollator.compare(a.name, b.name);
   const modsFor = (id) => (state.mods || []).filter((m) => m.gameId === id);
   const focusedRow = () => C.rows[C.r];
   const focusedGame = () => { const row = focusedRow(); return row ? row.games[row.col] : null; };
@@ -36,7 +29,7 @@
   function build() {
     if (C.built) return;
     C.built = true;
-    root = make('div');
+    root = el('div');
     root.id = 'couch';
     root.hidden = true;
     root.setAttribute('role', 'dialog');
@@ -54,7 +47,7 @@
         <button type="button" class="couch-play"></button>
       </section>
       <div class="couch-rows-viewport"><div class="couch-rows"></div></div>
-      <div class="couch-empty" hidden>No games yet. Add some from the library first.</div>
+      <div class="couch-empty" hidden>No games in your library.</div>
       <footer class="couch-hints"><div class="couch-hints-left"></div><div class="couch-hints-right"></div></footer>`;
     document.body.append(root);
     const q = (s) => root.querySelector(s);
@@ -87,15 +80,15 @@
     const key = `${rowKey}:${g.id}`;
     let t = C.tiles.get(key);
     if (!t) {
-      t = make('button', 'couch-tile');
+      t = el('button', 'couch-tile');
       t.type = 'button';
       t.tabIndex = -1;
       t.dataset.id = g.id;
-      const art = make('div', 'couch-tile-art');
+      const art = el('div', 'couch-tile-art');
       const urls = coverUrls(g);
-      const fallback = () => art.prepend(typeof makeFallback === 'function' ? makeFallback(g) : make('div', 'fallback', g.name));
+      const fallback = () => art.prepend(makeFallback(g));
       if (urls.length) {
-        const img = make('img');
+        const img = el('img');
         img.draggable = false;
         img.decoding = 'async';
         let i = 0;
@@ -103,10 +96,10 @@
         img.src = urls[0];
         art.append(img);
       } else fallback();
-      const fav = make('span', 'couch-tile-fav');
+      const fav = el('span', 'couch-tile-fav');
       fav.innerHTML = svg('star-filled', 16);
       art.append(fav);
-      t.append(art, make('div', 'couch-tile-name', g.name));
+      t.append(art, el('div', 'couch-tile-name', g.name));
       t.addEventListener('click', () => onTileClick(t));
       C.tiles.set(key, t);
     }
@@ -116,13 +109,13 @@
   }
 
   function computeRows() {
-    const games = [...state.games];
+    const games = visibleGames();
     const recent = games.filter((g) => g.lastPlayed).sort((a, b) => b.lastPlayed - a.lastPlayed || byName(a, b)).slice(0, 20);
     const favs = games.filter((g) => state.favorites.has(g.id)).sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || byName(a, b));
     const all = games.slice().sort(byName);
     const modded = games.filter((g) => modsFor(g.id).length).sort(byName);
     return [
-      { key: 'continue', title: 'Continue playing', games: recent },
+      { key: 'continue', title: 'Recently played', games: recent },
       { key: 'favorites', title: 'Favorites', games: favs },
       { key: 'all', title: 'All games', games: all },
       { key: 'mods', title: 'Has mods', games: modded },
@@ -142,11 +135,10 @@
       row.scroll = o?.scroll || 0;
       const keep = o ? row.games.findIndex((g) => g.id === o.games[o.col]?.id) : -1;
       row.col = keep >= 0 ? keep : Math.min(o?.col || 0, row.games.length - 1);
-      row.el = make('section', 'couch-row');
+      row.el = el('section', 'couch-row');
       row.el.dataset.key = row.key;
-      const head = make('h2', 'couch-row-title', row.title);
-      head.append(make('span', 'couch-row-count', String(row.games.length)));
-      row.track = make('div', 'couch-track');
+      const head = el('h2', 'couch-row-title', row.title);
+      row.track = el('div', 'couch-track');
       row.track.append(...row.games.map((g) => makeTile(g, row.key)));
       row.el.append(head, row.track);
     }
@@ -285,21 +277,21 @@
     else { logoEl.hidden = true; titleEl.hidden = false; }
 
     const bits = [];
-    const played = typeof timeAgo === 'function' ? timeAgo(g.lastPlayed) : null;
-    bits.push(make('span', null, played ? `Last played ${played}` : 'Never played'));
-    if (typeof SOURCE_LABEL !== 'undefined' && SOURCE_LABEL[g.source]) bits.push(make('span', `couch-chip ${g.source}`, SOURCE_LABEL[g.source]));
+    const played = timeAgo(g.lastPlayed);
+    bits.push(el('span', null, played ? `Last played ${played}` : 'Never played'));
+    if (SOURCE_LABEL[g.source]) bits.push(el('span', `couch-chip ${g.source}`, SOURCE_LABEL[g.source]));
     if (state.favorites.has(g.id)) {
-      const f = make('span', 'couch-chip fav');
+      const f = el('span', 'couch-chip fav');
       f.innerHTML = `${svg('star-filled', 16)}<span>Favorite</span>`;
       bits.push(f);
     }
     const mods = modsFor(g.id);
     if (mods.length) {
       const installed = mods.filter((m) => m.installedVersion).length;
-      bits.push(make('span', 'couch-chip mods', `${mods.length} mod${mods.length > 1 ? 's' : ''}${installed ? `, ${installed} installed` : ''}`));
+      bits.push(el('span', 'couch-chip mods', `${plural(mods.length, 'mod')}${installed ? `, ${installed} installed` : ''}`));
     }
-    if (state.running.has(g.id)) bits.push(make('span', 'couch-chip running', 'Running'));
-    if (g.missing) bits.push(make('span', 'couch-chip warn', 'File missing'));
+    if (state.running.has(g.id)) bits.push(el('span', 'couch-chip running', 'Running'));
+    if (g.missing) bits.push(el('span', 'couch-chip warn', 'File missing'));
     metaEl.replaceChildren(...bits);
     renderHints();
 
@@ -319,7 +311,7 @@
     if (heroUrl) art = { bg: `url("${heroUrl}")`, blurred: false, logo };
     else {
       const cover = await firstLoading(coverUrls(g));
-      const h = typeof hue === 'function' ? hue(g.name) : 220;
+      const h = hue(g.name);
       art = cover
         ? { bg: `url("${cover}")`, blurred: true, logo }
         : { bg: `linear-gradient(120deg, hsl(${h} 50% 22%), hsl(${(h + 60) % 360} 45% 10%))`, blurred: false, logo };
@@ -343,7 +335,7 @@
   // ---------- hints, glyphs, clock ----------
   const kbd = (k) => `<kbd>${k}</kbd>`;
   function hint(keys, text, action, cls = '') {
-    const b = make('button', `couch-hint ${cls}`);
+    const b = el('button', `couch-hint ${cls}`);
     b.type = 'button';
     b.innerHTML = `<span class="couch-hint-keys">${keys}</span><span>${text}</span>`;
     if (action) b.addEventListener('click', () => act(action));
@@ -436,7 +428,7 @@
     document.body.classList.add('couch-open');
     root.hidden = false;
     pad?.pushContext('couch');
-    lp.setFullscreen?.(true);
+    lp.setFullscreen(true);
     root.classList.add('hide-cursor');
     if (C.dirty || !C.rows.length) rebuild();
     // start on the game selected in the library the first time
@@ -459,10 +451,10 @@
     document.body.classList.remove('couch-open');
     clearInterval(clockTimer);
     pad?.popContext('couch');
-    lp.setFullscreen?.(false);
+    lp.setFullscreen(false);
     // carry the focused game back to the library
     const g = focusedGame();
-    if (g && typeof select === 'function' && state.list.some((x) => x.id === g.id)) select(g.id, true);
+    if (g && state.list.some((x) => x.id === g.id)) select(g.id, true);
     setTimeout(() => { if (!C.open) root.hidden = true; }, reduceMotion.matches ? 0 : 260);
   }
 
@@ -492,12 +484,12 @@
     act(a);
   }, true);
 
-  lp.onCouchToggle?.(toggle); // F11, forwarded by the main process
+  lp.onCouchToggle(toggle); // F11, forwarded by the main process
 
   // ---------- toolbar button ----------
   function addButton() {
     if (document.getElementById('couchBtn')) return;
-    const b = make('button', 'btn secondary couch-toggle');
+    const b = el('button', 'btn secondary couch-toggle');
     b.id = 'couchBtn';
     b.type = 'button';
     b.dataset.tip = 'Fullscreen, controller-friendly view (F11, or View + Menu on a controller)';

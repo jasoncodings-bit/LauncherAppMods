@@ -49,8 +49,8 @@ const app = listeners({
   setPath: (name, p) => { paths[name] = p; },
   getVersion: () => '0.0.0-test',
   whenReady: () => new Promise(() => {}), // never "ready": no windows, no tray
-    setAppUserModelId: () => {},
-    isPackaged: false,
+  setAppUserModelId: () => {},
+  isPackaged: false,
   isReady: () => false,
   requestSingleInstanceLock: () => true,
   quit: () => {},
@@ -77,10 +77,13 @@ const net = {
 
 const protocol = { registerSchemesAsPrivileged: () => {}, handle: (scheme, fn) => { protocol.handlers[scheme] = fn; }, handlers: {} };
 
+// Tests set `accent` to what Windows would report (RRGGBBAA), or null for none.
+const systemPreferences = listeners({ accent: '0078d4ff', getAccentColor: () => systemPreferences.accent });
+
 class BrowserWindow { static getAllWindows() { return []; } }
 
 const electron = {
-  app, ipcMain, shell, safeStorage, net, protocol, BrowserWindow,
+  app, ipcMain, shell, safeStorage, net, protocol, systemPreferences, BrowserWindow,
   dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
   screen: { getAllDisplays: () => [], getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }) },
   globalShortcut: { register: () => true, unregister: () => {}, unregisterAll: () => {} },

@@ -1,4 +1,4 @@
-// [perf] Renderer helpers, loaded before renderer.js (classic script: these are globals).
+// Renderer helpers loaded before renderer.js (classic script globals): error forwarding, lpimg:// URLs, keyed list reconciliation.
 
 // Forward uncaught errors and unhandled rejections to the main-process log (userData/logs/launchpad.log).
 (() => {

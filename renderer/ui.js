@@ -320,6 +320,20 @@
     });
   }
 
-  window.UI = { dropdown, openMenu, closeMenu, menuItem, emptyState, placeNear, ownKeys, padScope };
+  // ---------- button ----------
+  // UI.button({ label, icon, cls: 'primary' | 'secondary' | 'ghost' | 'danger' | 'icon …', tip, onClick, disabled })
+  // Icon-only buttons get the tip as their accessible name.
+  function button({ label, icon: iconName, iconSize = 16, cls = 'secondary', tip, onClick, disabled = false, type = 'button' } = {}) {
+    const b = mk('button', `btn ${cls}`.trim());
+    b.type = type;
+    if (iconName) b.append(ic(iconName, iconSize));
+    if (label) b.append(mk('span', null, label));
+    if (tip) { b.dataset.tip = tip; if (!label) b.setAttribute('aria-label', tip); }
+    if (onClick) b.addEventListener('click', onClick);
+    b.disabled = !!disabled;
+    return b;
+  }
+
+  window.UI = { button, dropdown, openMenu, closeMenu, menuItem, emptyState, placeNear, ownKeys, padScope };
   window.confirmDialog = confirmDialog;
 })();

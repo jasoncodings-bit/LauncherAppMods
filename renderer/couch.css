@@ -1,4 +1,4 @@
-/* ---------- couch mode (fullscreen, controller-first) ---------- */
+/* Couch mode (renderer/couch.js): fullscreen, controller-first. */
 #couch {
   --couch-pad-x: 4.5vw;
   --couch-tile-h: clamp(170px, 27vh, 360px);
@@ -6,7 +6,7 @@
   --couch-gap: clamp(14px, 1.4vw, 30px);
   --couch-ease: cubic-bezier(.2, .8, .2, 1);
   position: fixed; inset: 0; z-index: 55; overflow: hidden;
-  background: #08080a; color: var(--text); font-family: var(--font);
+  background: var(--bg-app); color: var(--text-1); font-family: var(--font);
   opacity: 0; transition: opacity .25s ease;
   cursor: default;
 }
@@ -22,8 +22,8 @@
 .couch-shade {
   position: absolute; inset: 0;
   background:
-    linear-gradient(0deg, #08080a 0%, rgba(8, 8, 10, .92) 40%, rgba(8, 8, 10, .35) 70%, rgba(8, 8, 10, .15) 100%),
-    linear-gradient(90deg, rgba(8, 8, 10, .9) 0%, rgba(8, 8, 10, .45) 45%, rgba(8, 8, 10, 0) 75%);
+    linear-gradient(0deg, var(--bg-app) 0%, rgba(12, 13, 15, .92) 40%, rgba(12, 13, 15, .35) 70%, rgba(12, 13, 15, .15) 100%),
+    linear-gradient(90deg, rgba(12, 13, 15, .9) 0%, rgba(12, 13, 15, .45) 45%, rgba(12, 13, 15, 0) 75%);
 }
 
 /* top bar: brand, controller, clock */
@@ -39,43 +39,45 @@
 .couch-logo { max-width: min(38vw, 640px); max-height: 16vh; object-fit: contain; object-position: left bottom; filter: drop-shadow(0 4px 20px rgba(0,0,0,.7)); }
 .couch-title { margin: 0; font: 600 clamp(34px, 4.2vw, 84px)/1.05 var(--font-display); letter-spacing: -.5px; text-shadow: 0 3px 24px rgba(0,0,0,.75); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .couch-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .6em; font-size: clamp(15px, 1.25vw, 24px); color: var(--text-2); text-shadow: 0 1px 10px rgba(0,0,0,.8); }
-.couch-chip { display: inline-flex; align-items: center; gap: .35em; padding: .12em .6em; border-radius: var(--radius-sm); background: rgba(255, 255, 255, .1); color: var(--text); backdrop-filter: blur(6px); font-size: .85em; font-weight: 500; text-shadow: none; }
+.couch-chip { display: inline-flex; align-items: center; gap: .35em; padding: .12em .6em; border-radius: var(--r-sm); background: rgba(255, 255, 255, .1); color: var(--text-1); backdrop-filter: blur(6px); font-size: .85em; font-weight: 500; text-shadow: none; }
 .couch-chip svg { width: 1em; height: 1em; }
 .couch-chip.fav { background: var(--warning-soft); color: var(--warning); }
-.couch-chip.mods { background: var(--accent-soft); color: var(--accent-2); }
+.couch-chip.mods { background: var(--accent-soft); color: var(--accent-text); }
 .couch-chip.running { background: var(--success-soft); color: var(--success); }
 .couch-chip.warn { background: var(--danger-soft); color: var(--danger); }
 .couch-play {
   margin-top: .6vh; display: inline-flex; align-items: center; gap: .55em;
   font-size: clamp(18px, 1.5vw, 30px); font-weight: 600;
-  padding: .45em 1.6em .45em .55em; border: 0; border-radius: var(--radius-full);
-  background: var(--play); color: var(--on-accent);
-  box-shadow: 0 8px 30px rgba(122, 170, 255, .3);
+  padding: .45em 1.6em .45em .55em; border: 0; border-radius: var(--r-full);
+  background: var(--accent); color: var(--on-accent);
+  box-shadow: var(--shadow-md);
   transition: transform var(--dur-2), background var(--dur-1);
 }
-.couch-play:hover { background: var(--accent-2); }
+.couch-play:hover { background: var(--accent-hover); }
+.couch-play:focus-visible { outline: 3px solid var(--accent-ring); outline-offset: 3px; }
 .couch-play:active { transform: scale(.97); }
 .couch-play:disabled { opacity: .4; }
 .couch-play.running { opacity: 1; padding-left: 1.1em; background: var(--success-soft); color: var(--success); box-shadow: none; }
 .couch-play .run-dot { width: .45em; height: .45em; }
 .couch-play-glyph { display: inline-flex; }
 .couch-play-glyph .pad-glyph { width: 1.6em; height: 1.6em; }
-#couch .couch-play-glyph kbd { background: rgba(10, 20, 38, .14); border-color: rgba(10, 20, 38, .3); color: var(--on-accent); }
+#couch .couch-play-glyph kbd { background: rgba(0, 0, 0, .14); border-color: rgba(0, 0, 0, .3); color: var(--on-accent); }
 
 /* rows */
-.couch-rows-viewport { position: absolute; left: 0; right: 0; top: 47vh; bottom: 9vh; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 82%, transparent 100%); }
+.couch-rows-viewport { position: absolute; left: 0; right: 0; top: 47vh; bottom: 9vh; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 20px), transparent 100%); }
 .couch-rows { position: relative; transition: transform .45s var(--couch-ease); will-change: transform; }
-.couch-row { position: relative; padding-bottom: 3.2vh; opacity: .45; transition: opacity .35s ease; }
-.couch-row.active { opacity: 1; }
+.couch-row { position: relative; padding-bottom: 3.2vh; transition: opacity .35s ease; }
+.couch-row .couch-track { opacity: .45; transition: opacity .35s ease, transform .4s var(--couch-ease); }
+.couch-row.active .couch-track { opacity: 1; }
 .couch-row.above { opacity: 0; }
-.couch-row-title { margin: 0 0 .2vh; padding: 0 var(--couch-pad-x); display: flex; align-items: baseline; gap: .6em; font-size: clamp(18px, 1.55vw, 30px); font-weight: 600; color: var(--text); }
-.couch-row-count { font-size: .62em; font-weight: 500; color: var(--faint); }
+.couch-row-title { margin: 0 0 .2vh; padding: 0 var(--couch-pad-x); display: flex; align-items: baseline; gap: .6em; font-size: clamp(18px, 1.55vw, 30px); font-weight: 600; color: var(--text-2); }
+.couch-row.active .couch-row-title { color: var(--text-1); }
 .couch-track { position: relative; display: flex; gap: var(--couch-gap); padding: 2.2vh var(--couch-pad-x); transition: transform .4s var(--couch-ease); will-change: transform; }
 
 .couch-tile { flex: none; width: var(--couch-tile-w); height: var(--couch-tile-h); padding: 0; border: 0; background: none; outline: none; }
 .couch-tile-art {
   position: relative; width: 100%; height: 100%; border-radius: clamp(10px, .8vw, 16px); overflow: hidden;
-  background: var(--panel); box-shadow: 0 8px 24px rgba(0,0,0,.45);
+  background: var(--surface-1); box-shadow: 0 8px 24px rgba(0,0,0,.45);
   transition: transform .28s var(--couch-ease), box-shadow .28s ease, filter .28s ease;
   filter: brightness(.78);
 }
@@ -84,8 +86,11 @@
 .couch-tile-art .fallback { font-size: clamp(14px, 1.1vw, 22px); }
 .couch-tile.focus .couch-tile-art {
   transform: scale(1.1); filter: none;
-  box-shadow: 0 0 0 clamp(3px, .22vw, 5px) #fff, 0 0 40px 6px rgba(122, 170, 255, .4), 0 22px 50px rgba(0, 0, 0, .6);
+  box-shadow: 0 22px 50px rgba(0, 0, 0, .6);
+  outline: clamp(3px, .22vw, 5px) solid var(--accent); outline-offset: calc(-1 * clamp(3px, .22vw, 5px));
 }
+/* The ring is drawn inside the art; the first tile grows rightward so it never crosses the page margin. */
+.couch-tile:first-child .couch-tile-art { transform-origin: left center; }
 .couch-tile-fav { position: absolute; top: 8px; right: 8px; color: var(--warning); filter: drop-shadow(0 1px 4px rgba(0,0,0,.9)); display: none; }
 .couch-tile-fav svg { width: clamp(16px, 1.2vw, 24px); height: clamp(16px, 1.2vw, 24px); }
 .couch-tile.is-fav .couch-tile-fav { display: block; }
@@ -105,15 +110,15 @@
 /* button hints */
 .couch-hints { position: absolute; left: 0; right: 0; bottom: 0; height: 9vh; min-height: 56px; padding: 0 var(--couch-pad-x); display: flex; align-items: center; justify-content: space-between; gap: 20px; background: linear-gradient(0deg, rgba(0,0,0,.55), rgba(0,0,0,0)); border-top: 1px solid rgba(255,255,255,.06); }
 .couch-hints-left, .couch-hints-right { display: flex; align-items: center; gap: clamp(18px, 2vw, 44px); }
-.couch-hint { display: inline-flex; align-items: center; gap: .55em; padding: .2em .1em; border: 0; background: none; color: var(--text-2); font-size: clamp(14px, 1.1vw, 22px); font-weight: 500; cursor: pointer; border-radius: var(--radius-sm); }
-.couch-hint:hover { color: var(--text); }
+.couch-hint { display: inline-flex; align-items: center; gap: .55em; padding: .2em .1em; border: 0; background: none; color: var(--text-2); font-size: clamp(14px, 1.1vw, 22px); font-weight: 500; cursor: pointer; border-radius: var(--r-sm); }
+.couch-hint:hover { color: var(--text-1); }
 .couch-hint-keys { display: inline-flex; align-items: center; gap: .25em; }
 .couch-hint .pad-glyph { height: 1.55em; width: auto; }
-.couch-hint.exit { color: var(--text); }
+.couch-hint.exit { color: var(--text-1); }
 #couch kbd {
   display: inline-grid; place-items: center; min-width: 1.75em; height: 1.6em; padding: 0 .45em;
   border-radius: .35em; border: 1px solid rgba(255,255,255,.3); border-bottom-width: 2px;
-  background: var(--panel-2); color: var(--text); font: 600 .78em/1 var(--font);
+  background: var(--surface-2); color: var(--text-1); font: 600 .78em/1 var(--font);
 }
 
 /* toasts sit above the hint bar while couch mode is open */

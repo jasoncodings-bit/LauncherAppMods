@@ -1,7 +1,7 @@
 {
   "name": "launchpad",
-  "version": "1.2.0",
-  "description": "Custom game launcher for Steam, Epic and any game on your PC",
+  "version": "2.0.0",
+  "description": "Game launcher for Windows: one library for Steam, Epic Games, GOG, Ubisoft Connect and any game on your PC",
   "main": "main.js",
   "scripts": {
     "start": "electron .",

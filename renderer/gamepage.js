@@ -1,7 +1,7 @@
 // Game details page. Opens over the library (#gameView) for one game; the library stays
 // rendered underneath so closing it keeps the selection and scroll position.
-// Uses globals from renderer.js: state, lp, el, launch, select, toggleFavorite, showModsFor,
-// heroUrls, logoUrls, coverUrls, firstLoading, timeAgo, fmtSize, hue, SOURCE_LABEL, setPlayButton.
+// Uses renderer globals: state, lp, el, icon, launch, select, toggleFavorite, showModsFor, openCardMenu,
+// heroUrls, logoUrls, coverUrls, firstLoading, timeAgo, fmtDuration, fmtSize, cap, hue, SOURCE_LABEL, setPlayButton.
 (() => {
   const view = document.getElementById('gameView');
   if (!view) return;
@@ -71,7 +71,7 @@
         continue;
       }
       const t = MAP[tag];
-      if (!t) { cleanInto(n, out); continue; } // unknown wrapper (span, font, ...): keep its contents
+      if (!t) { cleanInto(n, out); continue; } // unknown wrappers (span, font): keep their contents
       const e = document.createElement(t);
       if (t !== 'br' && t !== 'hr') cleanInto(n, e);
       out.append(e);
@@ -150,48 +150,60 @@
 
   // ---------- page skeleton ----------
   function build(g) {
+    const local = g.source !== 'steam';
     const scroll = el('div', 'gp-scroll');
     refs.scroll = scroll;
 
-    // hero
-    const hero = el('header', `gp-hero${g.source === 'steam' ? '' : ' compact'}`);
+    const hero = el('header', `gp-hero${local ? ' compact' : ''}`);
     refs.heroBg = el('div', 'gp-hero-bg');
     const shade = el('div', 'gp-hero-shade');
-    const back = button('gp-back', 'Library', 'arrow-left', close, 'Back to library (Esc)');
+    const back = button('glass gp-back', 'Library', 'arrow-left', close, 'Back to library (Esc)');
     back.dataset.tipPos = 'bottom';
 
     const content = el('div', 'gp-hero-content');
     refs.brand = el('div', 'gp-brand');
-    if (g.icon && g.source !== 'steam') {
+    refs.cover = el('div', 'gp-cover');
+    refs.cover.hidden = true;
+    if (g.icon && local) {
       const i = el('img', 'gp-icon');
       i.src = g.icon;
       i.alt = '';
-      refs.brand.append(i);
-    }
+      i.onerror = () => i.remove();
+      refs.icon = i;
+    } else refs.icon = null;
+    const titles = el('div', 'gp-titles');
     refs.logo = el('img', 'gp-logo gp-fade');
     refs.logo.alt = g.name;
     refs.logo.hidden = true;
     refs.title = el('h1', 'gp-title', g.name);
-    refs.brand.append(refs.logo, refs.title);
+    titles.append(refs.logo, refs.title);
+    refs.brand.append(refs.cover, titles);
+    if (refs.icon && local) titles.prepend(refs.icon);
 
-    refs.meta = el('div', 'gp-meta');
-    const actions = el('div', 'gp-actions');
+    const bar = el('div', 'gp-bar');
     refs.play = button('play gp-play', '', null, playNow);
     syncRunning();
-    refs.fav = button('icon gp-fav', '', 'star', async () => { await toggleFavorite(); updateFav(); }, 'Add to favorites');
-    const folder = button('icon', '', 'folder', () => lp.openFolder(gp.id), 'Open install folder');
+    refs.stats = el('dl', 'stat-row gp-stats');
+    const actions = el('div', 'gp-actions');
+    refs.fav = button('glass icon gp-fav', '', 'star', async () => { await toggleFavorite(); updateFav(); }, 'Add to favorites');
+    const folder = button('glass icon', '', 'folder', () => lp.openFolder(gp.id), 'Open install folder');
     folder.disabled = !g.installDir || (g.source === 'custom' && g.missing);
-    actions.append(refs.play, refs.fav, folder);
-    if (g.source === 'steam') actions.append(button('glass', 'Store page', 'external-link', () => lp.openSteam(gp.id, 'store'), 'Open the store page in Steam'));
-    content.append(refs.brand, refs.meta, actions);
+    actions.append(refs.fav, folder);
+    if (window.Collections?.openPicker) {
+      actions.append(button('glass icon', '', 'collection', () => window.Collections.openPicker(gp.id), 'Add to collection'));
+    }
+    if (g.source === 'steam') actions.append(button('glass icon', '', 'external-link', () => lp.openSteam(gp.id, 'store'), 'Store page'));
+    actions.append(button('glass icon', '', 'more', (e) => { const x = game(); if (x) openCardMenu(x, e); }, 'More'));
+    bar.append(refs.play, refs.stats, actions);
+    content.append(refs.brand, bar);
     hero.append(refs.heroBg, shade, back, content);
 
-    // body
     refs.body = el('div', 'gp-body');
     refs.main = el('div', 'gp-main');
     refs.side = el('aside', 'gp-side');
-    refs.localCard = el('section', 'gp-card');
-    refs.infoCard = el('section', 'gp-card');
+    refs.activity = el('section', 'gp-section gp-activity');
+    refs.localCard = el('section', 'panel gp-panel');
+    refs.infoCard = el('section', 'panel gp-panel');
     refs.side.append(refs.infoCard, refs.localCard);
     refs.body.append(refs.main, refs.side);
 
@@ -200,21 +212,31 @@
 
     updateFav();
     refreshLocal();
+    loadActivity(gp.token);
     loadHeroArt(g, gp.token);
 
     if (g.source === 'steam') renderLoading();
     else renderLocalOnly();
   }
 
-  function renderMeta(g) {
-    const pills = [el('span', `pill ${g.source}`, SOURCE_LABEL[g.source] || g.source)];
-    const played = timeAgo(g.lastPlayed);
-    pills.push(el('span', null, played ? `Last played ${played}` : 'Never played'));
+  function stat(label, value, cls) {
+    const d = el('div', `stat${cls ? ` ${cls}` : ''}`);
+    d.append(el('dt', null, label), el('dd', null, value));
+    return d;
+  }
+  function renderStats(g) {
+    const stats = [];
+    if (state.running.has(g.id)) {
+      const since = state.runningSince?.get(g.id);
+      stats.push(stat('Status', since ? `Playing for ${fmtDuration(Math.max(1, Math.round((Date.now() - since) / 60000)))}` : 'Playing now', 'live'));
+    } else stats.push(stat('Last played', g.lastPlayed ? cap(timeAgo(g.lastPlayed)) : 'Never'));
+    stats.push(stat('Play time', g.playtime ? fmtDuration(g.playtime) : 'None yet'));
+    stats.push(stat('Source', SOURCE_LABEL[g.source] || g.source));
     const size = fmtSize(g.size);
-    if (size) pills.push(el('span', null, `· ${size}`));
-    if (gp.year) pills.push(el('span', null, `· Released ${gp.year}`));
-    if (g.missing) pills.push(el('span', 'pill warn', 'File missing'));
-    refs.meta.replaceChildren(...pills);
+    if (size) stats.push(stat('Size', size));
+    if (gp.year) stats.push(stat('Released', gp.year));
+    if (g.missing) stats.push(stat('Status', 'File missing', 'danger'));
+    refs.stats.replaceChildren(...stats);
   }
 
   function updateFav() {
@@ -232,6 +254,7 @@
     const g = game();
     if (!g || !refs.play) return;
     setPlayButton(refs.play, state.running.has(g.id), !g.missing);
+    if (refs.stats) renderStats(g);
   }
   async function playNow() {
     const g = game();
@@ -261,8 +284,17 @@
     if (gp.shots.length) return setHeroImage(gp.shots[0].full, 'dim');
     const cover = await firstLoading(coverUrls(g));
     if (token !== gp.token) return;
-    if (cover) setHeroImage(cover, 'blurred');
-    else {
+    if (cover) {
+      setHeroImage(cover, 'blurred');
+      // without wide art, show the cover itself in front of its own blur
+      if (g.source !== 'steam') {
+        const img = fadeImg(cover);
+        img.addEventListener('load', () => refs.cover.classList.toggle('wide', img.naturalWidth > img.naturalHeight), { once: true });
+        refs.cover.replaceChildren(img);
+        refs.cover.hidden = false;
+        refs.icon?.remove();
+      }
+    } else {
       const h = hue(g.name);
       refs.heroBg.style.background = `radial-gradient(circle at 25% 15%, hsl(${h} 45% 26%), transparent 60%), linear-gradient(120deg, hsl(${h} 50% 18%), hsl(${(h + 60) % 360} 45% 8%))`;
     }
@@ -288,11 +320,11 @@
   function refreshLocal() {
     const g = game();
     if (!g || !refs.localCard) return;
-    renderMeta(g);
+    renderStats(g);
     const dl = el('dl', 'gp-dl');
-    dl.append(row('Library', g.source === 'custom' ? 'Added manually' : SOURCE_LABEL[g.source] || g.source));
+    dl.append(row('Source', g.source === 'custom' ? 'Added manually' : SOURCE_LABEL[g.source] || g.source));
     const size = fmtSize(g.size);
-    if (size) dl.append(row('Size on disk', size));
+    if (size) dl.append(row('Size', size));
     if (g.installDir) {
       const b = linkBtn('', () => lp.openFolder(g.id), 'Open install folder');
       b.classList.add('gp-path');
@@ -301,7 +333,6 @@
       b.disabled = g.source === 'custom' && g.missing;
       dl.append(row('Install folder', b));
     }
-    dl.append(row('Last played', g.lastPlayed ? `${timeAgo(g.lastPlayed)} · ${fmtDate(g.lastPlayed)}` : 'Never'));
 
     clearInterval(gp.modsTimer);
     if (!state.mods) {
@@ -313,16 +344,55 @@
       const installed = mods.filter((m) => m.installedVersion).length;
       const text = mods.length
         ? `${mods.length} available${installed ? ` · ${installed} installed` : ''}`
-        : 'None available yet';
+        : 'None available';
       const wrap = el('div', 'gp-mods');
       wrap.append(el('span', null, text), linkBtn(mods.length ? 'Manage mods' : 'Browse mods', () => { close(); showModsFor(g.id); }));
       dl.append(row('Mods', wrap));
     }
-    refs.localCard.replaceChildren(el('h2', null, 'On this PC'), dl);
+    refs.localCard.replaceChildren(el('h2', 'gp-panel-title', 'On this PC'), dl);
+  }
+
+  // ---------- play activity ----------
+  const DAY = 86400000;
+  async function loadActivity(token) {
+    renderActivity(null);
+    let sessions = [];
+    try {
+      const r = await lp.getActivity?.(Date.now() - 365 * DAY);
+      sessions = ((r && r.sessions) || []).filter((x) => x[0] === gp.id);
+    } catch { sessions = []; }
+    if (token !== gp.token) return;
+    renderActivity(sessions);
+  }
+  function renderActivity(sessions) {
+    const g = game();
+    const sec = refs.activity;
+    if (!g || !sec) return;
+    const head = el('h2', 'section-title', 'Activity');
+    const box = el('div', 'panel gp-act');
+    const tiles = el('dl', 'gp-act-stats');
+    const tile = (label, value, sub) => {
+      const d = el('div', 'gp-act-stat');
+      d.append(el('dt', null, label), el('dd', null, value));
+      if (sub) d.append(el('div', 'gp-act-sub', sub));
+      return d;
+    };
+    const list = sessions || [];
+    const mins = (s) => Math.max(0, (s[2] - s[1]) / 60000);
+    const recent = list.filter((s) => s[2] >= Date.now() - 14 * DAY).reduce((t, s) => t + mins(s), 0);
+    const longest = list.reduce((m, s) => Math.max(m, mins(s)), 0);
+    tiles.append(
+      tile('Play time', g.playtime ? fmtDuration(g.playtime) : 'None', null),
+      tile('Last played', g.lastPlayed ? cap(timeAgo(g.lastPlayed)) : 'Never', g.lastPlayed ? fmtDate(g.lastPlayed) : null),
+      tile('Past two weeks', sessions ? (recent >= 1 ? fmtDuration(Math.round(recent)) : 'Not played') : '…'),
+      tile('Sessions', sessions ? String(list.length) : '…', longest >= 1 ? `Past year · longest ${fmtDuration(Math.round(longest))}` : 'Past year'),
+    );
+    box.append(tiles);
+    sec.replaceChildren(head, box);
   }
 
   // ---------- store sections ----------
-  function sk(cls, w) { const d = el('div', `sk ${cls}`); if (w) d.style.width = w; return d; }
+  function sk(cls, w) { const d = el('div', `shimmer sk ${cls}`); if (w) d.style.width = w; return d; }
   function renderLoading() {
     refs.body.classList.remove('local-only');
     const about = el('section', 'gp-section');
@@ -331,22 +401,23 @@
     const grid = el('div', 'gp-shots');
     for (let i = 0; i < 3; i++) grid.append(sk('sk-shot'));
     shots.append(sk('sk-h'), grid);
-    refs.main.replaceChildren(about, shots);
+    refs.main.replaceChildren(about, shots, refs.activity);
     refs.infoCard.hidden = false;
     refs.infoCard.replaceChildren(sk('sk-h'), ...[70, 55, 80, 60, 45].map((w) => sk('sk-line', w + '%')));
   }
 
   function renderError(msg) {
     const box = el('div', 'gp-error');
+    box.classList.add('panel');
     box.append(el('h3', null, 'Couldn’t load store info'), el('p', null, msg || 'Check your connection and try again.'));
     box.append(button('secondary', 'Try again', 'refresh', () => { renderLoading(); loadDetails(true); }));
-    refs.main.replaceChildren(box);
+    refs.main.replaceChildren(box, refs.activity);
     refs.infoCard.hidden = true;
   }
 
   function renderLocalOnly() {
     refs.body.classList.add('local-only');
-    refs.main.replaceChildren();
+    refs.main.replaceChildren(refs.activity);
     refs.infoCard.hidden = true;
   }
 
@@ -378,12 +449,13 @@
       if (gp.heroIsFallback && gp.shots.length) setHeroImage(gp.shots[0].full, 'dim');
       const year = s.release && s.release.date.match(/\b(19|20)\d\d\b/);
       gp.year = year ? year[0] : '';
-      renderMeta(game());
+      renderStats(game());
     }
+    sections.push(refs.activity);
     if (r.news && r.news.length) sections.push(newsSection(r.news));
 
     if (s) renderInfo(s); else refs.infoCard.hidden = true;
-    const hasMain = sections.some((x) => !x.classList.contains('gp-note'));
+    const hasMain = sections.some((x) => !x.classList.contains('gp-note') && x !== refs.activity);
     refs.body.classList.toggle('local-only', !hasMain);
     refs.main.replaceChildren(...sections);
     requestAnimationFrame(fitAbout);
@@ -391,7 +463,7 @@
 
   function sectionWrap(title, extra) {
     const sec = el('section', 'gp-section');
-    const h = el('h2', null, title);
+    const h = el('h2', 'section-title', title);
     if (extra) h.append(el('small', null, extra));
     sec.append(h);
     return sec;
@@ -447,7 +519,7 @@
   }
 
   function newsSection(items) {
-    const sec = sectionWrap('Latest news');
+    const sec = sectionWrap('News');
     const list = el('div', 'gp-news');
     for (const n of items) {
       const url = httpsUrl(n.url);
@@ -471,12 +543,6 @@
   const FEATURE_ORDER = ['Single-player', 'Online PvP', 'Online Co-op', 'Multi-player', 'Co-op', 'Shared/Split Screen', 'Steam Workshop',
     'Steam Achievements', 'Steam Cloud', 'Remote Play Together', 'Steam Trading Cards', 'In-App Purchases', 'VR Support'];
 
-  function chips(list, cls) {
-    const w = el('div', `gp-chips ${cls || ''}`);
-    for (const t of list) w.append(el('span', null, t));
-    return w;
-  }
-
   function renderInfo(s) {
     const dl = el('dl', 'gp-dl');
     if (s.developers.length) dl.append(row(s.developers.length > 1 ? 'Developers' : 'Developer', s.developers.join(', ')));
@@ -484,7 +550,7 @@
     if (s.release && (s.release.date || s.release.soon)) dl.append(row('Release date', s.release.date || 'Coming soon'));
     if (s.metacritic) {
       const sc = s.metacritic.score;
-      const badge = el('span', `gp-mc ${sc >= 75 ? 'good' : sc >= 50 ? 'mixed' : 'bad'}`, String(sc));
+      const badge = el('span', `badge gp-mc ${sc >= 75 ? 'good' : sc >= 50 ? 'mixed' : 'bad'}`, String(sc));
       const wrap = el('div', 'gp-mc-wrap');
       wrap.append(badge);
       const u = httpsUrl(s.metacritic.url);
@@ -492,16 +558,16 @@
       dl.append(row('Metacritic', wrap));
     }
     dl.append(row('Controller', CONTROLLER[s.controller] || 'Not listed'));
-    if (s.genres.length) dl.append(row('Genres', chips(s.genres)));
+    if (s.genres.length) dl.append(row('Genres', s.genres.join(', ')));
     const feats = s.categories
       .filter((c) => FEATURE_ORDER.some((f) => c.toLowerCase().includes(f.toLowerCase())))
       .sort((a, b) => FEATURE_ORDER.findIndex((f) => a.includes(f)) - FEATURE_ORDER.findIndex((f) => b.includes(f)))
       .slice(0, 8);
-    if (feats.length) dl.append(row('Features', chips(feats, 'quiet')));
+    if (feats.length) dl.append(row('Features', el('span', 'gp-quiet', feats.join(', '))));
     const site = httpsUrl(s.website);
     if (site) dl.append(row('Website', linkBtn(site.hostname.replace(/^www\./, ''), () => lp.openUrl(site.href), site.href)));
     refs.infoCard.hidden = false;
-    refs.infoCard.replaceChildren(el('h2', null, 'Game info'), dl);
+    refs.infoCard.replaceChildren(el('h2', 'gp-panel-title', 'Details'), dl);
   }
 
   // ---------- lightbox ----------
@@ -548,7 +614,7 @@
   const lbOpen = () => !!(lb && !lb.root.hidden && lb.root.isConnected);
 
   // ---------- entry points into the page ----------
-  // (the hero's Details button is wired in renderer.js)
+  // The library hero's Details button is wired in renderer.js.
   for (const id of ['heroTitle', 'heroLogo']) {
     const t = document.getElementById(id);
     if (!t) continue;
@@ -580,6 +646,9 @@
     const active = document.activeElement;
     if (isOpen()) {
       if (padRelease && !padRelease.owns()) return;
+      // Global shortcuts (command palette, keyboard help) pass through to palette.js.
+      const palette = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
+      if (palette || (e.key === '?' && !typingIn(active))) return;
       e.stopImmediatePropagation();
       if (typingIn(active)) return;
       const onControl = active && active !== view && active.closest?.('button, a, [role="link"]');
@@ -592,15 +661,7 @@
         sc.scrollBy({ top: (e.key === 'PageUp' || e.shiftKey ? -1 : 1) * sc.clientHeight * 0.8, behavior: 'smooth' });
       }
       else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); sc.scrollTo({ top: e.key === 'Home' ? 0 : sc.scrollHeight, behavior: 'smooth' }); }
-      return;
     }
-    // library: Space opens details for the selected game (only when the grid has focus)
-    if (e.key !== ' ' || e.ctrlKey || e.altKey || e.metaKey) return;
-    if ((window.gamepad && window.gamepad.context !== 'library') || state.filter === 'mods' || state.filter === 'settings' || !state.selectedId) return;
-    if (typingIn(active) || (active && active !== document.body && !active.closest?.('#grid'))) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    open(state.selectedId);
   }, true);
 
   // Mouse "back" button.

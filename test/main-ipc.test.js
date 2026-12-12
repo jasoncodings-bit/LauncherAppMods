@@ -77,3 +77,30 @@ test('splitArgs: quoting and odd input', () => {
   assert.deepEqual(splitArgs(undefined), []);
   assert.deepEqual(splitArgs('  x\t\ty  '), ['x', 'y']);
 });
+
+test('collections, activity, running and theme IPC are wired', async () => {
+  const made = await invoke('collections:create', 'Weekend');
+  assert.equal(made.ok, true);
+  assert.equal((await invoke('collections:toggleGame', made.collection.id, 'custom:zzz')).added, true);
+  const lib = await invoke('getCachedLibrary');
+  if (lib) assert.ok(Array.isArray(lib.collections) && Array.isArray(lib.runningDetails));
+  await invoke('removeCustom', 'custom:zzz');
+  assert.deepEqual((await invoke('collections:list')).find((c) => c.id === made.collection.id).games, []);
+  assert.equal((await invoke('collections:remove', made.collection.id)).ok, true);
+
+  assert.deepEqual(await invoke('running:get'), []);
+  const act = await invoke('activity:get', Date.now() - 864e5);
+  assert.ok(Array.isArray(act.sessions) && Array.isArray(act.running) && 'since' in act);
+
+  require('electron').systemPreferences.accent = '0078D4FF';
+  assert.deepEqual(await invoke('theme:get'), { systemAccent: '#0078d4' });
+  require('electron').systemPreferences.accent = null;
+  assert.deepEqual(await invoke('theme:get'), { systemAccent: null });
+});
+
+test('setSetting validates accent and libraryView', async () => {
+  assert.equal((await invoke('setSetting', 'accent', 'cobalt')).accent, 'cobalt');
+  assert.equal((await invoke('setSetting', 'accent', 'neon')).accent, 'cobalt');
+  assert.equal((await invoke('setSetting', 'libraryView', 'list')).libraryView, 'list');
+  assert.equal((await invoke('setSetting', 'libraryView', 'table')).libraryView, 'list');
+});
