@@ -25,7 +25,6 @@ In the Chemistry tab and in Extra → Syringes.
 - **Crash Test Dummy**: a lifeless yellow ragdoll full of oil, with target markers.
 - **Custom humans**: an editor in the main menu for painting your own humans (skin, flesh, bone). Spawn them from Living.
 - **Mask of Decay** and **Metal Mask**: drag one onto a person to put it on. Right-click to recolor or unequip.
-- **Paritosiny**: a parasite cap that swallows the head and walks the body around at random, even a corpse.
 
 ## Simulation
 - **Oxygen**: air in sealed rooms and boxes runs out as people breathe, and they suffocate. Press **O** for the oxygen view.
