@@ -42,4 +42,4 @@ In the Chemistry tab and in Extra → Syringes.
 - Contraptions and copy/paste keep this mod's objects and their state.
 
 ## Install
-Launchpad installs BepInEx 5 automatically if the game doesn't have it, then puts `ZombieCure.dll` in `BepInEx/plugins`.
+Launchpad installs BepInEx 5 automatically if the game doesn't have it, then puts `ZombieCure.dll` and `MoonSharp.Interpreter.dll` (the Lua interpreter it needs) in `BepInEx/plugins`.
