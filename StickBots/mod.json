@@ -1,9 +1,9 @@
 {
   "name": "Stickbots",
-  "description": "Bots for stickgame",
+  "description": "Adds AI bots to local games: up to 11 of them, for 12 players in total. They find their way around levels, block, dodge and learn how you play.\nEach bot has its own personality (Brawler, Sniper, Opportunist or Avenger), with name tags, trash talk, emotes, grudges and truces. The same bots come back between sessions and remember you.\nDifficulty can be set from clumsy to sweaty, and adapts to keep fights fair. Set the number of bots under BOTS in the pause menu (3 by default). F8 removes the bots or brings them back.",
   "game": "Stick Fight",
   "steamAppId": 674940,
-  "version": "1.1.1",
+  "version": "1.0.0",
   "category": "Overhaul",
   "tags": ["Cool"],
   "loader": "BepInEx5",
