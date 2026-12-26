@@ -8,5 +8,5 @@
   "tags": ["Cool"],
   "loader": "BepInEx5",
   "installPath": "BepInEx/plugins",
-  "files": ["stickbots.dll"]
+  "files": ["StickFightBots.dll"]
 }
