@@ -1,0 +1,12 @@
+{
+  "name": "Stickbots",
+  "description": "Bots for stickgame",
+  "game": "Stick Fight",
+  "steamAppId": 674940,
+  "version": "1.1.1",
+  "category": "Overhaul",
+  "tags": ["Cool"],
+  "loader": "BepInEx5",
+  "installPath": "BepInEx/plugins",
+  "files": ["ZombieCure.dll", "MoonSharp.Interpreter.dll"]
+}
