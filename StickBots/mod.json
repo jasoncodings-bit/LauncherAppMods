@@ -8,5 +8,5 @@
   "tags": ["Cool"],
   "loader": "BepInEx5",
   "installPath": "BepInEx/plugins",
-  "files": ["ZombieCure.dll", "MoonSharp.Interpreter.dll"]
+  "files": ["stickbots.dll"]
 }
